@@ -1,8 +1,11 @@
 import { walkingSurfaces } from './surfaces.js'
+import { lawnDetail, finishSurfaces, fieldSurface, avenue, planting, repeat } from './landscape.js'
+import { shells, details, rings } from './panorama.js'
 import { gardens, drawGardens } from './gardens.js'
 import { architecture, theatrePaving } from './architecture.js'
 import { zhanyou, squarePin, eastRoad, courtDistance, local as plazaXY } from './zhanyou.js'
 import {
+  TorusGeometry,
   CanvasTexture,
   SRGBColorSpace,
   Group,
@@ -34,7 +37,7 @@ import {
   TextureLoader,
 } from '../vendor/three.js'
 import { foliageTexture, pave, roofTexture, treeShadow, glazing } from './scenery.js'
-export { canvas, spots, campus }
+export { canvas, spots, campus, roads as campusRoads }
 var PI = Math.PI,
   tau = 2 * PI,
   sin = Math.sin,
@@ -179,7 +182,13 @@ road(
     [561, 889],
     [564, 836],
     [568, 812],
-    [585, 769],
+    // Route around the west balconies at 菊苑, with clearance for both sidewalks.
+    [574, 789],
+    [578, 767],
+    [579, 749],
+    [580, 737],
+    [583, 727],
+    [590, 719],
     [597, 716],
     [601, 672],
     [597, 618],
@@ -256,7 +265,7 @@ road(5, [north(-263, -184), north(-264, -136), north(-264, -72)], 1.5)
 road(
   6,
   [
-    [594, 726],
+    [583, 726],
     [695, 726],
     [671, 812],
     [653, 897],
@@ -423,10 +432,10 @@ for (let [i, e, t, n] of [
   [340, 1104, 481, 1104],
   [340, 1161, 481, 1161],
   [350, 1177, 411, 1177],
-  [468, 939, 468, 1209],
-  [465.3, 1133, 471, 1133],
-  [465.3, 1074, 471, 1074],
-  [465.3, 1016, 471, 1016],
+  [468.75, 939, 468.75, 1209],
+  [468.75, 1133, 471, 1133],
+  [468.75, 1074, 471, 1074],
+  [468.75, 1016, 471, 1016],
   [431, 962, 470, 962],
   [403, 1190, 415, 1190],
   [346, 799, 346, 880],
@@ -472,7 +481,8 @@ function roadGap(i, e, t = 24) {
     let a = i - r.x,
       o = e - r.z,
       l = Math.max(0, Math.min(1, (a * r.dx + o * r.dz) * r.inv))
-    if (((n = Math.min(n, Math.sqrt((a - r.dx * l) ** 2 + (o - r.dz * l) ** 2) - r.r)), n <= 0)) return n
+    if (((n = Math.min(n, Math.sqrt((a - r.dx * l) ** 2 + (o - r.dz * l) ** 2) - r.r)), n <= 0))
+      return n
   }
   for (let [r, s] of Fc) n = Math.min(n, Math.hypot(i - r, e - s) - 15)
   return n
@@ -509,6 +519,7 @@ for (let i = 0; i < 5; i++)
 for (let i = 0; i < 5; i++)
   for (let e = 0; e < [4, 4, 3, 3, 2][i]; e++)
     field('basket', 681.9 + e * 10.4, 635.25 + i * 18.5, 10.4, 18.5)
+const mainLawn = { x: 406, z: 844, w: 115, d: 72, a: 0 }
 var plots = [
   ...fields,
   {
@@ -525,13 +536,7 @@ var plots = [
     d: 12,
     a: 0,
   },
-  {
-    x: 406,
-    z: 844,
-    w: 115,
-    d: 72,
-    a: 0,
-  },
+  mainLawn,
   {
     x: 489,
     z: 843,
@@ -642,7 +647,11 @@ function poly(i, e, t, n = !1) {
   ;(i.closePath(), i.fill())
 }
 function stroke(i, e, t, n) {
-  ;((i.strokeStyle = t), (i.lineWidth = n), i.beginPath(), e.forEach((r) => i.lineTo(...r)), i.stroke())
+  ;((i.strokeStyle = t),
+    (i.lineWidth = n),
+    i.beginPath(),
+    e.forEach((r) => i.lineTo(...r)),
+    i.stroke())
 }
 function ellipse(i, e, t, n, r, s) {
   ;(i.beginPath(), i.ellipse(e, t, n, r, 0, 0, tau), (i.fillStyle = s), i.fill())
@@ -668,7 +677,8 @@ function track(i, e, t, n) {
     i.beginPath(),
     i.arc(0, 0, 7, 0, tau),
     i.stroke())
-  for (let r of [-1, 1]) (i.strokeRect(-11, r * 36, 22, -r * 10), i.strokeRect(-5, r * 36, 10, -r * 4))
+  for (let r of [-1, 1])
+    (i.strokeRect(-11, r * 36, 22, -r * 10), i.strokeRect(-5, r * 36, 10, -r * 4))
   for (let r of [-1, 1]) {
     for (let s = 0; s < 8; s++) {
       let a = r * (22.5 + s)
@@ -692,6 +702,7 @@ function ground(i, e = !1) {
     i.fillRect(-65, -1, 1082, 1442),
     (i.lineJoin = 'round'),
     (i.lineCap = 'round'))
+  if (!e) i.turf = fieldSurface(i, canvas)
   for (let [t, n, r, s] of [
     [480, 1224, 131, 90],
     [481, 1035, 38, 335],
@@ -759,11 +770,11 @@ function ground(i, e = !1) {
             : '#e3e7ca'
           : t
             ? r < 3
-              ? '#eee4cf'
+              ? '#ded9ce'
               : a === 0
-                ? '#ccbea8'
-                : '#718392'
-            : '#e8dcc6',
+                ? '#c4bdae'
+                : '#68737a'
+            : '#cec8ba',
         t ? r : s,
       )
     })
@@ -779,7 +790,19 @@ function ground(i, e = !1) {
     for (let n = -5; n <= 5; n++)
       rect(i, (t < 937 ? 481 : 480 + (1190 - t) / 84) + n * 1.25, t, 0.62, 4, '#f1eadd')
   if ((rect(i, 408, 841, 121, 75, '#8fbf68'), !e))
-    for (let t = 0; t < 10; t++) rect(i, 354 + t * 11.6, 841, 11.6, 74, t % 2 ? '#83b563' : '#8eba68')
+    for (let t = 0; t < 10; t++)
+      rect(i, 354 + t * 11.6, 841, 11.6, 74, t % 2 ? '#6d984e' : '#80a857')
+  if (!e) {
+    i.save()
+    i.beginPath()
+    i.rect(348, 804, 119, 74)
+    i.clip()
+    i.globalAlpha = 0.52
+    i.scale(0.076, 0.076)
+    i.fillStyle = i.createPattern(i.turf.canvas, 'repeat')
+    i.fillRect(4500, 10500, 1800, 1200)
+    i.restore()
+  }
   ;(rect(i, 409, 884, 137, 2.1, '#f3e4c5'),
     rect(i, 411, 802, 118, 2.2, '#e7dbba'),
     rect(i, 471, 844, 8, 85, '#d8d4bf'),
@@ -857,6 +880,7 @@ async function campus(scene, renderer, mobile) {
     ground(groundCtx),
     pave(groundCtx, canvas, roads),
     ground(map, !0))
+  const granite = avenue(group, canvas)
   let groundCanvas = groundCtx,
     disk = new Mesh(
       new PlaneGeometry(1080, 1440, 24, 32),
@@ -871,7 +895,8 @@ async function campus(scene, renderer, mobile) {
   let grass = new Mesh(
     new PlaneGeometry(5500, 5500, 48, 48),
     new MeshLambertMaterial({
-      color: '#89ae68',
+      map: repeat(groundCtx.turf, 79),
+      color: '#e4efd9',
     }),
   )
   ;((grass.rotation.x = -PI / 2), grass.position.set(470, -0.4, 700), group.add(grass))
@@ -1024,7 +1049,10 @@ async function campus(scene, renderer, mobile) {
         L.fill()))
     let xe = canvas(576, 504),
       we = canvas(576, 504)
-    ;(xe.scale(0.75, 0.75), we.scale(0.75, 0.75), (we.fillStyle = 'black'), we.fillRect(0, 0, 768, 672))
+    ;(xe.scale(0.75, 0.75),
+      we.scale(0.75, 0.75),
+      (we.fillStyle = 'black'),
+      we.fillRect(0, 0, 768, 672))
     for (let Ie = 0; Ie < 3; Ie++)
       for (let qe = 0; qe < 4; qe++) {
         let Le = 192 * qe,
@@ -1088,7 +1116,7 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
       float band=smoothstep(-.35,.26,-ray.y);
       vec3 skyTint=mix(vec3(.135,.37,.59),vec3(.76,.33,.205),cityDusk);
       float cloudBand=.5+.5*sin(ray.x*18.+ray.y*30.+ray.z*25.);
-      vec3 sunRay=normalize(mix(vec3(-.41,.52,-.76),vec3(-.25,.15,-.95),cityDusk));
+      vec3 sunRay=normalize(mix(vec3(-.59,.734,.346),vec3(-.85,.19,.43),cityDusk));
       vec3 refl=reflect(ray,normalize(inverseTransformDirection(vNormal,viewMatrix)));
       float flare=pow(max(dot(refl,sunRay),0.),82.);
       diffuseColor.rgb+=glassMask*(skyTint*(.115+.29*band+.09*cloudBand)+flare*vec3(1.3,.87,.48));`,
@@ -1140,7 +1168,23 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     ae = '#337cb2',
     te = '#275884',
     T = '#4c6371'
+  // 建筑贴图、小地图与碰撞共用 Blender 导出的尺寸
+  const key = (x, z) => Math.round(x * 100) + ',' + Math.round(z * 100)
+  const baked = new Map(shells.map((row) => [key(...row), row]))
   function building(m, _, b, E, F, L = 'lab', O = 0, q = '#fffcf5', re = 0, de = !0) {
+    const shell = baked.get(key(m, _))
+    if (shell) [m, _, b, E, F, L, O, q, re] = shell
+    // 航拍校对的平屋面采用模型中的机房、设备和格栅。
+    if (
+      shell &&
+      (L === 'dorm' ||
+        (m > 350 && m < 470 && _ > 980 && _ < 1160) ||
+        m === 594 ||
+        Math.abs(m - 592.92) < 0.02 ||
+        Math.abs(m - 373.073) < 0.02 ||
+        (_ > 580 && _ < 760 && m < 395))
+    )
+      de = false
     L === 'dorm' && dorms.push([m, _, b, E, F, O])
     let me = re + F
     if (
@@ -1220,32 +1264,27 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
           rect(we, 0, 0, b, E, L === 'dorm' ? '#f4bc7e' : '#a1b6c7'))
       else if (!re)
         for (let Ne = 1; Ne <= 10; Ne++)
-          rect(we, 0, 0, b + 0.88 * Ne, E + 0.88 * Ne, 'rgba(26,44,60,' + 0.104 * (1 - Ne / 11) + ')')
+          rect(
+            we,
+            0,
+            0,
+            b + 0.88 * Ne,
+            E + 0.88 * Ne,
+            'rgba(26,44,60,' + 0.104 * (1 - Ne / 11) + ')',
+          )
       we.restore()
     }
   }
-  ;(building(443, 1186, 43, 29, 23, 'band'),
-    building(422, 1186, 11, 31, 24, 'tower'),
-    building(446, 1198, 33, 9, 15.7, 'band'))
-  for (let m of [429, 440, 451, 462]) box(m, 8.3, 1202.8, 0.72, 16.6, 1, z)
-  for (let m of [4, 8, 12, 16]) box(446, m, 1203.1, 34, 0.38, 0.8, z)
-  for (let m of [432, 456]) box(m, 20.5, 1200.65, 0.8, 7.2, 0.88, z)
-  ;(box(443, 24.5, 1186, 46, 0.78, 31, z), box(443, 25, 1186, 43, 0.25, 28, '#aab7b7'))
-  for (let m = 0; m < 9; m++) {
-    box(436 + 2.1 * m, 25.81, 1176, 1.85, 1.44, 3.4, z)
-    for (let _ of [1175.35, 1176.65]) cyl(436 + 2.1 * m, 26.58, _, 0.56, 0.14, '#849298', 9)
-  }
-  for (let m = 0; m < 4; m++)
-    for (let _ = 0; _ < 2; _++)
-      (box(426 + m * 3.52, 25.4, 1187 + _ * 3.58, 3.49, 0.4, 3.52, '#68889b'),
-        box(426 + m * 3.52, 25.64, 1187 + _ * 3.58, 0.06, 0.1, 3.52, '#c5dadc'))
-  sign('求 是 楼', 443, 21, 1201.2, 13, 3.4, '#1b4568', '#fffbef', 0, 'serif')
-  for (let m = 0; m < 2; m++) {
-    let _ = 9 + m * 3,
-      b = 434 + m * 4
-    cyl(b, 25 + _ / 2, 1181, 0.22, _, T, 6)
-    for (let E = 0; E < 3; E++) box(b, 26 + _ - E * 0.8, 1181, 1.4, 0.09, 0.1, z)
-  }
+  // 教一四翼围合，内院露天
+  for (const z1 of [1175.5, 1197.5]) building(441, z1, 46, 9, 17, 'band', 0, '#fffdf7', 0, false)
+  building(423, 1186.5, 10, 13, 17, 'tower', 0, '#fffdf9', 0, false)
+  building(458, 1186.5, 12, 13, 17, 'lab', 0, '#fffdf9', 0, false)
+  u.push({ x: 428, z: 1186.5, w: 5.2, d: 5.2, a: 0, y: 18.15, lower: 0 })
+  rect(groundCanvas, 440, 1186.5, 24, 13, '#b4baa1')
+  rect(groundCanvas, 481, 1202, 33, 20, '#d4cebf')
+  for (let i = 0; i <= 12; i++) rect(groundCanvas, 464.5 + i * 2.75, 1202, 0.12, 20, '#988f83')
+  for (let i = 0; i <= 7; i++) rect(groundCanvas, 481, 1192 + i * 2.78, 33, 0.15, '#a89e8e')
+  sign('求 是 楼', 452, 16.02, 1203.03, 8, 1.45, '#f8e8c2', '#8b3529', 0, 'serif')
   let W = 516,
     ee = 1186,
     B = 15.4
@@ -1258,24 +1297,20 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
   for (let m = 0; m <= 5; m++)
     cyl(W, m * 3.86 + 0.82, ee, 15.81, m === 0 ? 1.5 : 1.02, m === 0 ? V : z, 56)
   ;(cyl(W, 20.43, ee, 15.88, 0.39, j, 56), building(516, 1184, 18, 25, 19.5, 'tower', 0, z, 0, !1))
-  for (let m of [502, 530]) for (let _ of [1174, 1198]) box(m, 11.9, _, 0.52, 23.8, 0.7, z)
-  for (let m = 0; m < 14; m++) box(516, 23.55, 1172 + m * 2.16, 34, 0.58, 0.53, V)
-  ;(box(516, 23.88, 1186, 34.7, 0.58, 31.12, z), box(516, 24.18, 1186, 32, 0.21, 28, j))
+  for (let m of [502, 530]) for (let _ of [1177, 1195]) box(m, 11.9, _, 0.52, 23.8, 0.7, z)
+  for (let m = 0; m < 10; m++) box(516, 23.55, 1177 + m * 2, 34, 0.58, 0.53, V)
+  ;(box(516, 23.88, 1186, 34.7, 0.58, 19.62, z), box(516, 24.18, 1186, 32, 0.21, 18.77, j))
   for (let m = 0; m < 36; m++) {
     let _ = (m * tau) / 36
     ;(box(W + 15.58 * sin(_), 21.18, ee + 15.58 * cos(_), 0.125, 1.8, 0.16, V, _),
       box(W + 15.58 * sin(_), 21.86, ee + 15.58 * cos(_), 2.75, 0.105, 0.14, '#718695', _))
   }
-  for (let m of [-1, 1])
-    for (let _ = 0; _ < 8; _++) box(516 + m * 11.5, 24.48, 1177 + _ * 2.46, 5.24, 0.44, 1.95, '#96a6a6')
-  box(516, 25.24, 1186, 15, 2.04, 11, '#b54229')
-  for (let m = 0; m < 5; m++) box(516, 24.28 + m * 0.51, 1186, 15.28, 0.09, 11.2, '#b94737')
   ;(cyl(532.7, 2.37, 1186, 9, 4.74, '#427090', 36), cyl(532.7, 4.84, 1186, 9.66, 0.61, z, 36))
   for (let m = 0; m < 14; m++) {
     let _ = (m * PI) / 13
     box(532.7 + 9 * sin(_), 2.2, 1186 + 9 * cos(_), 0.36, 4.8, 0.42, V, _)
   }
-  box(536, 15.83, 1186, 15.5, 0.73, 12.2, V)
+  box(536, 15.83, 1186, 15.5, 0.73, 12.2, '#454948')
   for (let m of [1180.5, 1191.5]) for (let _ of [532, 537, 542]) box(_, 8, m, 0.67, 15.8, 0.67, z)
   ;(u.push({
     x: 537,
@@ -1289,27 +1324,20 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     box(516, 4.43, 1201.68, 8.5, 0.42, 2.6, z),
     sign('校 史 馆', 516, 3.1, 1202, 8, 1.85, '#fedd9e', '#204873', 0, 'serif'),
     ellipse(map, W, ee, 16, 16, '#99b6cc'),
-    rect(map, 534, 1186, 16, 11, '#bac4c8'),
-    box(484, 15.67, 1186, 48, 0.87, 11.6, V))
-  for (let m of [-1, 1]) {
-    let _ = 1186 + m * 5.68
-    for (let b = -8; b <= 8; b++) box(484 + b * 2.65, 16.64, _, 0.12, 1.2, 0.13, '#588096')
-    box(484, 17.23, _, 44, 0.11, 0.16, V)
-  }
+    rect(map, 534, 1186, 16, 11, '#bac4c8'))
   ;(u.push({
     x: 484,
     z: 1186,
     w: 48,
     d: 11.6,
     a: 0,
-    y: 18.7,
-    lower: 15,
+    y: 18.8,
+    lower: 14.8,
   }),
     rect(map, 483, 1186, 42, 10, '#9daebb'))
-  for (let m = -6; m <= 6; m++) box(484 + m * 3.56, 16.09, 1186, 2.54, 0.099, 9.35, '#96aab1')
-  for (let m of [465, 495]) for (let _ of [1182, 1190]) box(m, 7.61, _, 0.91, 15.22, 1.03, V)
-  sign('南 京 邮 电 大 学', 481, 17.78, 1191.86, 26.6, 4.02, '#b37f2a', null, 0, 'serif')
-  for (let m = 0; m < 6; m++) box(470 + m * 4.44, 16.92, 1191.5, 0.135, 2.22, 0.22, T)
+  for (const x of [466.3, 496.8])
+    for (const z of [1181.63, 1190.37]) u.push({ x, z, w: 0.84, d: 1.04, y: 15.2, a: 0, lower: 0 })
+  sign('南 京 邮 电 大 学', 482, 16.82, 1192.29, 21.2, 1.95, '#f5b853', '#873525', 0, 'serif')
   for (let m of [-1, 1]) {
     let _ = 480 + m * 24
     if (
@@ -1448,7 +1476,8 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
   for (let m = -3; m <= 3; m++) box(518 + m * 2, 28.15, 843, 0.12, 0.13, 17, V)
   for (let m = -4; m <= 4; m++) box(503.13, 14, 843 + m * 1.88, 0.24, 17.6, 0.125, '#92b3c2')
   for (let m of [-1, 1]) {
-    for (let _ = 0; _ < 5; _++) box(506.18, 11.35, 843 + m * (13.65 + 2.95 * _), 0.73, 22.6, 0.23, z)
+    for (let _ = 0; _ < 5; _++)
+      box(506.18, 11.35, 843 + m * (13.65 + 2.95 * _), 0.73, 22.6, 0.23, z)
     box(502.9, 20.89, 843 + m * 9.51, 1.2, 0.47, 2.21, V)
     for (let _ = 0; _ < 8; _++) {
       let b = 843 + m * (13 + _ * 2.65)
@@ -1524,7 +1553,7 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
       let [qe, Le] = O(Re, Ue)
       building(qe, Le, Ie, 8.4, 18.8, 'dorm', F, L)
       C = 'detail'
-      facades.dorm(qe, Le, Ie, F, Ne > 21 ? '#c38a69' : '#dbb88c')
+      facades.dorm(qe, Le, Ie, F, Ne > 21 ? '#b28c7b' : '#cfb8a6')
       C = 'campus'
       for (let Se of [-1, 1]) {
         let [Ye, ct] = O(Re + Se * (Ie / 2 - 2), Ue - 1)
@@ -1533,7 +1562,8 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
       if (Ie > 40)
         for (let Se of [-1, 1]) {
           let [Ye, ct] = O(Re + Se * Ie * 0.26, Ue + 0.4)
-          ;(box(Ye, 9.52, ct, 3.55, 19.04, 8.85, '#d3cabb', F), box(Ye, 19.8, ct, 3.7, 1.3, 4.4, V, F))
+          ;(box(Ye, 9.52, ct, 3.55, 19.04, 8.85, '#d3cabb', F),
+            box(Ye, 19.8, ct, 3.7, 1.3, 4.4, V, F))
         }
       for (let Se = 0; Se < 5; Se++) {
         let [Ye, ct] = O(Re, Ue + 4.25)
@@ -1717,7 +1747,8 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
           },
           [re, de] = q ? [0, O * F] : [O * E, 0],
           [me, xe] = rotated(_, b, re, de, L)
-        if (fields.some((Ue) => Ue.kind === 'tennis' && Math.hypot(Ue.x - me, Ue.z - xe) < 0.2)) continue
+        if (fields.some((Ue) => Ue.kind === 'tennis' && Math.hypot(Ue.x - me, Ue.z - xe) < 0.2))
+          continue
         let we = q ? E : F,
           Ne = Math.ceil(we / 3.6)
         for (let Ue = 0; Ue <= Ne; Ue++) Re(we * (Ue / Ne - 0.5), 1.57, 0.115, 3.14, '#175566')
@@ -1738,7 +1769,8 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     }
   for (let { kind: m, x: _, z: b, w: E, d: F, a: L } of fields)
     if (m === 'tennis') {
-      ;(box(_, 0.5, b, E * 0.87, 0.96, 0.07, '#284763', L), box(_, 1.02, b, E * 0.9, 0.085, 0.09, z, L))
+      ;(box(_, 0.5, b, E * 0.87, 0.96, 0.07, '#284763', L),
+        box(_, 1.02, b, E * 0.9, 0.085, 0.09, z, L))
       for (let O of [-1, 1])
         box(_ + 0.43 * E * O * cos(L), 0.55, b - 0.43 * E * O * sin(L), 0.13, 1.1, 0.13, T, L)
     } else if (m === 'basket')
@@ -1747,7 +1779,16 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
           [de, me] = rotated(_, b, 0, O * F * 0.375, L)
         ;(box(q, 1.52, re, 0.19, 3.04, 0.19, '#267566', L),
           box(de, 3.08, me, 1.69, 1, 0.105, '#eaf6fb', L),
-          box(de - 0.34 * O * sin(L), 2.79, me - 0.34 * O * cos(L), 0.52, 0.092, 0.53, '#bd4e36', L))
+          box(
+            de - 0.34 * O * sin(L),
+            2.79,
+            me - 0.34 * O * cos(L),
+            0.52,
+            0.092,
+            0.53,
+            '#bd4e36',
+            L,
+          ))
       }
   for (let m of [-1, 1]) {
     for (let E = 0; E < 12; E++) {
@@ -1795,10 +1836,11 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     [-128, 58, 19, 46],
     [-46, 49, 14, 39],
   ]) {
-    for (let F = -10; F <= 10; F++) {
-      let [L, O] = north(m + (F * _) / 21, -29)
-      box(L, b + 2.2 - F * F * 0.02, O, _ / 21 + 0.1, 0.98, E, '#e5ebec', angle)
-    }
+    if (m !== -128)
+      for (let F = -10; F <= 10; F++) {
+        let [L, O] = north(m + (F * _) / 21, -29)
+        box(L, b + 2.2 - F * F * 0.02, O, _ / 21 + 0.1, 0.98, E, '#e5ebec', angle)
+      }
     for (let F = -9; F <= 9; F++) {
       let [L, O] = north(m + (F * _) / 20, -29)
       box(L, b / 2, O, 0.47, b, E - 2.4, '#ebeff2', angle)
@@ -1806,7 +1848,10 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
   }
   ;(wallTitle('体 育 馆', -128, -7.8, 14.3, 16),
     wallTitle('训 练 馆', -46, -11.3, 10, 14),
-    sites.push(['体育馆', ...north(-128, -29), angle, 36], ['训练馆', ...north(-46, -29), angle, 28]),
+    sites.push(
+      ['体育馆', ...north(-128, -29), angle, 36],
+      ['训练馆', ...north(-46, -29), angle, 28],
+    ),
     hall(-73, 54, 48, 23, 19, 'band'),
     hall(-41, 54, 19, 24, 16, 'glass'),
     hall(-31, 73, 39, 14, 13, 'tower'),
@@ -1816,6 +1861,10 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     let [_, b] = north(-66, 35.7 - m * 0.45)
     box(_, 0.15 * (9 - m), b, 25, 0.3 * (9 - m), 0.47, V, angle)
   }
+  // 体育馆西端面朝草坪，保留正门文字和现有球场。
+  u.push({ x: 373.073, z: 456.385, w: 60.2, d: 42.5, y: 20.64, a: angle, lower: 0 })
+  for (const [x, y, z, r, t, c, a] of rings)
+    emit(new TorusGeometry(r, t, 7, 40).toNonIndexed(), x, y, z, 1, 1, 1, c, a)
   facades.sports()
   facades.theatre()
   ;(hall(-41, 102, 46, 18, 13, 'band'),
@@ -1893,28 +1942,10 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     const [x, y] = north(a, b),
       r = angle + turn
     building(x, y, w, 12, 17.5, 'dorm', r, '#f1eee7', 0, false)
-    function trim(l, h, d, W, H, D, c) {
-      const [X, Z] = rotated(x, y, l, d, r)
-      box(X, h, Z, W, H, D, c, r)
-    }
-    for (let j = 1; j <= 5; j++) trim(0, j * 3.45, 6.25, w - 0.3, 0.27, 1.28, z)
-    for (let j = -w / 2 + 1; j < w / 2; j += 3.1) trim(j, 9, 6.44, 0.19, 16.9, 1.05, V)
-    for (let side of [-1, 1]) trim((w / 2 - 1.4) * side, 9, 0, 2.8, 18, 12.4, '#d1b99e')
-    trim(0, 1.8, 6.25, 4.4, 3.6, 0.56, te)
-    trim(0, 3.68, 6.8, 6, 0.32, 2.4, z)
     if (a === -343 || a === -346) {
-      trim(0, 1.62, 6.93, 10.8, 3.24, 0.17, '#355564')
-      for (let j = -3; j <= 3; j++) trim(j * 1.74, 1.61, 7.08, 0.1, 3.22, 0.19, '#d3e1dd')
-      for (const side of [-1, 1]) {
-        trim(side * 4.99, 1.72, 7.56, 0.33, 3.44, 0.36, '#e2d7c6')
-        trim(side * 0.19, 1.42, 7.21, 0.06, 0.91, 0.11, '#f2ce9a')
-      }
-      trim(0, 3.51, 7.22, 11.53, 0.37, 2.36, '#eee8df')
-      trim(0, 3.38, 8.42, 11.56, 0.18, 0.08, '#987452')
-      const [X, Z] = rotated(x, y, 0, 8.49, r)
-      sign('梧 桐 苑', X, 3.8, Z, 5.3, 0.99, '#fff9dc', '#815d43', r)
+      const [X, Z] = rotated(x, y, 0, 9.91, r)
+      sign('梧 桐 苑', X, 3.76, Z, 5.3, 0.91, '#fff9dc', '#815d43', r)
     }
-    for (let k = -1; k <= 1; k++) trim(k * w * 0.26, 18.04, 0, w * 0.21, 0.38, 7, '#ccdadf')
   }
   for (const a of [-346, -308, -270]) wing(a, 10, 36)
   wing(-343, 38, 38)
@@ -1922,7 +1953,7 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
   wing(-310, 51, 38, 0.76)
   wing(-285, 37, 22)
   for (const j of [-327, -289]) hall(j, 10, 4, 8, 14, 'glass')
-  wallTitle('梧桐苑', -346, 17.1, 12.2, 13)
+  wallTitle('梧桐苑', -346, 17.65, 12.2, 10)
   sites.push(['梧桐苑', ...north(-311, 34), angle + 0.1, 60, [102, 72]])
   // 第四食堂沿学海路，南端附楼随道路转折。
   dining('第四食堂', 225, 678, 27, 40, angle, '#ad7954')
@@ -1934,10 +1965,6 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
   // 四翼独立占地，中央露天庭院保留可通行空间。
   {
     const frame = (x, y) => rotated(350, 553, x, y, angle)
-    const part = (x, h, y, w, d, t, c) => {
-      const [X, Z] = frame(x, y)
-      box(X, h, Z, w, d, t, c, angle)
-    }
     for (const [x, y, w, d, H] of [
       [0, -14.5, 40, 10, 16],
       [0, 15, 40, 9, 13],
@@ -1945,28 +1972,9 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
       [15, 0.5, 10, 20, 14],
     ]) {
       building(...frame(x, y), w, d, H, 'band', angle, '#eeeae1', 0, false)
-      for (let k = -1; k <= 1; k++) {
-        const a = x + (w > d ? k * 10 : 0),
-          b = y + (d > w ? k * 5 : 0)
-        part(a, H + 0.87, b, 3, 0.85, 2.2, '#a2afb4')
-        part(a, H + 1.34, b, 3.1, 0.12, 2.3, z)
-      }
     }
-    for (let i = -8; i <= 8; i++) part(i * 2.35, 8, -19.6, 0.28, 16, 0.71, z)
-    part(0, 4.65, -20.2, 16, 0.47, 3.45, z)
-    part(0, 2.11, -19.72, 10, 4.22, 0.28, te)
-    // 入口玻璃门、浅灰石材与立柱
-    for (const side of [-1, 1]) {
-      part(side * 6.43, 4.95, -20.04, 1.72, 9.9, 1.14, '#d4d1c6')
-      for (let j = 1; j < 9; j++) part(side * 6.43, j * 1.07, -20.626, 1.72, 0.046, 0.05, '#9e9f98')
-      part(side * 6.43, 2.47, -20.66, 0.72, 3.14, 0.09, '#dfd6ae')
-    }
-    part(0, 4.88, -20.02, 11.09, 9.76, 0.26, '#416779')
-    for (let j = -4; j <= 4; j++) part(j * 1.33, 4.87, -20.21, 0.095, 9.74, 0.13, '#a5bdc4')
-    for (let j = 1; j <= 4; j++) part(0, j * 2.26, -20.21, 11.1, 0.1, 0.12, '#adc1c6')
-    for (let j = -2; j <= 2; j++) part(j * 2.66, 4.84, -20.97, 0.1, 0.14, 2.26, '#778d94')
-    const [x, y] = frame(0, -20.06)
-    sign('柔性电子全国重点实验室', x, 12.66, y, 25.8, 2.88, '#fff6df', '#285074', angle + PI)
+    const [x, y] = frame(0, -21.42)
+    sign('柔性电子全国重点实验室', x, 12.38, y, 19.7, 2.32, '#fff6df', '#294963', angle + PI)
     for (const i of [map, groundCanvas]) {
       i.save()
       i.translate(350, 553)
@@ -1975,8 +1983,21 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
       rect(i, 0, 0, 2, 14, '#e3d7c4')
       i.restore()
     }
+    for (const [l, v, w, d, y, lower] of [
+      [-15, 0.5, 8.62, 18.7, 18.82, 16],
+      [15, 4.79, 6.75, 8.23, 16.7, 14],
+      [0, -22, 15.55, 4.68, 4.88, 4.26],
+    ]) {
+      const [x, z] = frame(l, v)
+      u.push({ x, z, w, d, a: angle, y, lower })
+    }
     sites.push(['柔性电子大楼', 350, 553, angle + PI, 36, [62, 42]])
   }
+  for (const part of details) {
+    C = part[2] > 1160 || Math.max(part[3], part[4], part[5]) > 9 ? 'campus' : 'detail'
+    box(...part)
+  }
+  C = 'campus'
   zhanyou({ box, emit, cyl, ico, ball, group, canvas, tex, blocks: u, map, ground: groundCanvas })
   C = 'detail'
   // 留出入口到路边的铺装与通行空间
@@ -2083,24 +2104,39 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     ;(O.position.set(m, 0, _), (O.receiveShadow = !0), (O.castShadow = !0), group.add(O), d.push(O))
   }
   C = 'tree'
+  const plants = planting({ emit, ico, materials })
   let Te = [
-    ['#448961', '#708f40', '#286453', '#71a045', '#609b47', '#347d52', '#36795c', '#92ad48', '#7ba53c'],
-    ['#ffb4bc', '#f392aa', '#f7acbc', '#ffc6c3'],
+    [
+      '#436f49',
+      '#637d3f',
+      '#395f4a',
+      '#78944f',
+      '#55783c',
+      '#507854',
+      '#4a7250',
+      '#849a49',
+      '#6e914a',
+    ],
+    ['#ecc2bd', '#d79098', '#e5a2aa', '#f5d2c7'],
     ['#eec555', '#ed9e45', '#ffcd58', '#f3a54a'],
   ]
   function Ce(m, _, b) {
-    return sin(_ + b * 4) > 0.33 ? '#89b757' : sin(_ - b) > 0.36 ? '#64a268' : m
+    return sin(_ + b * 4) > 0.33 ? '#8fa45f' : sin(_ - b) > 0.36 ? '#669456' : m
   }
   // 行道树复用锥形树干和斜分枝，林区内部保留较低面数。
   const trunkGeo = new CylinderGeometry(0.019, 0.036, 0.57, 7, 1, true).toNonIndexed()
   const forkGeo = new CylinderGeometry(0.006, 0.017, 0.3, 5, 1, true).rotateZ(-0.73).toNonIndexed()
+  const core = new IcosahedronGeometry(1, 0)
+  core.setAttribute('normal', core.attributes.position.clone())
+  const branchCard = new PlaneGeometry().rotateX(-0.27).toNonIndexed()
   const flowering = []
   const theatreCourt = { x: north(-66, 12)[0], z: north(-66, 12)[1], w: 44, d: 40, a: angle }
-  function tree(m, _, b = rnd(5.5, 11), E = 0, F = 1) {
+  function tree(m, _, b = rnd(5.5, 11), E = 0, F = 1, lawnTree = false) {
     let L = hills(m, _),
       O = b * rnd(0.29, 0.44),
       q = rnd(0, 6.28),
       re = pick(Te[E])
+    if (F !== 3 && Math.hypot(m - 350, _ - 553) < 15) return
     if (
       (_ > 1118 && _ < 1260 && Math.abs(m - 480) < 11.7) ||
       (Math.abs(_ - 1234) < 6 && Math.abs(Math.abs(m - 480) - 26) < 8)
@@ -2137,7 +2173,7 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
       roadGap(m, _, de + 1) < de + 0.32 ||
       (m - 463) ** 2 + (_ - 673) ** 2 < (8 + de) ** 2 ||
       (m - 532) ** 2 + (_ - 925) ** 2 < (7 + de) ** 2 ||
-      plots.some((xe) => inPlot(m, _, de + 0.4, xe)) ||
+      plots.some((xe) => !(lawnTree && xe === mainLawn) && inPlot(m, _, de + 0.4, xe)) ||
       u.some((xe) => inPlot(m, _, de + 0.45, xe))
     )
       return
@@ -2170,61 +2206,73 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
         ellipse(groundCanvas, m, _, O * 0.33, O * 0.33, '#12231b3a')
       }
     }
-    ;((C = 'tree'),
-      F || box(m, L + b * 0.18, _, b * 0.062, b * 0.38, b * 0.062, '#795c40', q),
-      F === 2 && !renderer.software
-        ? emit(ball, m, L + b * 0.69, _, O, b * 0.39, O, re, q, 'flat', 1, 1, 0.32)
-        : emit(ico, m, L + b * 0.64, _, O, b * 0.43, O, re, q, 'flat', 1, 1, 0.36),
-      (C = 'treeDetail'))
+    C = 'tree'
+    if (!F) box(m, L + b * 0.18, _, b * 0.062, b * 0.38, b * 0.062, '#715d49', q)
+    const fine = F && m > 103 && m < 740 && _ > 235 && _ < 1295
+    const radius = fine ? O * 0.65 : O
+    emit(
+      core,
+      m,
+      L + b * 0.651,
+      _,
+      radius,
+      b * (fine ? 0.273 : 0.42),
+      radius * 0.97,
+      re,
+      q,
+      'flat',
+      1,
+      1,
+      0.34,
+    )
+    if (fine) {
+      // Retain a foliage silhouette when small detail batches are culled.
+      for (let k = 0; k < 3; k++) {
+        const a = q + (k * PI) / 3
+        emit(branchCard, m, L + b * 0.672, _, O * 2.48, b * 0.91, 1, re, a, 'crown')
+      }
+    }
+    C = 'treeDetail'
+    if (fine && F === 2 && L < 0.1 && roadGap(m, _, 4) > 2.2) plants.verge(m, L, _, O)
     for (let xe = 0; xe < (F === 2 ? 4 : F * 2); xe++) {
       let we = q + 2.24 * xe,
         Ne = rnd(0.49, 0.81) * O
-      emit(
-        ico,
-        m + cos(we) * O * 0.61,
-        L + b * rnd(0.45, 0.84),
-        _ + sin(we) * O * 0.61,
-        Ne,
-        Ne * rnd(0.9, 1.26),
-        Ne,
-        xe % 2 === 0 ? re : pick(Te[E]),
-        q + xe,
-        'flat',
-        1,
-        1,
-        0.28,
-      )
-    }
-    if (
-      (F === 2 &&
+      const h = L + b * rnd(0.45, 0.84),
+        stretch = rnd(0.9, 1.26),
+        col = xe % 2 ? pick(Te[E]) : re
+      const x = m + cos(we) * O * 0.61,
+        z = _ + sin(we) * O * 0.61
+      if (fine)
+        emit(branchCard, x, h, z, Ne * 2.12, Ne * 2.15 * stretch, 1, col, PI / 2 - we, 'crown')
+      else
         emit(
-          ico,
-          m + 0.09 * O,
-          L + 0.904 * b,
-          _ - 0.11 * O,
-          O * 0.66,
-          b * 0.224,
-          O * 0.71,
-          E === 1 ? '#ffd2d3' : E === 2 ? '#f7d564' : '#95be52',
-          q,
+          core,
+          x,
+          h,
+          z,
+          Ne * 0.61,
+          Ne * 0.69 * stretch,
+          Ne * 0.61,
+          col,
+          q + xe,
           'flat',
           1,
           1,
           0.28,
-        ),
-      F && m > 103 && m < 740 && _ > 235 && _ < 1295)
-    ) {
+        )
+    }
+    if (fine) {
       let xe = E !== 0,
         we = xe ? re : Ce(re, m, _)
       for (let Ne = 0; Ne < 3; Ne++) {
         let Re = q + Ne * 2.0944
         emit(
           Y,
-          m + O * 0.83 * cos(Re),
+          m + O * 0.68 * cos(Re),
           L + b * (0.68 + 0.048 * sin(Re * 4)),
-          _ + O * 0.83 * sin(Re),
-          O * 1.74,
-          b * 0.67,
+          _ + O * 0.68 * sin(Re),
+          O * 1.85,
+          b * 0.72,
           1,
           we,
           PI / 2 - Re,
@@ -2232,7 +2280,8 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
         )
       }
       if (
-        (emit(Z, m, L + 1.001 * b, _, 2.38 * O, 2.32 * O, 1, xe ? re : '#a2c967', q, 'crown'), F === 2)
+        (emit(Z, m, L + 0.938 * b, _, 2.38 * O, 2.32 * O, 1, xe ? re : '#94af68', q, 'crown'),
+        F === 2)
       )
         for (let Ne = 0; Ne < 3; Ne++) {
           let Re = q + 0.72 + Ne * 2.094
@@ -2241,16 +2290,16 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
             m + O * 0.68 * cos(Re),
             L + b * 0.86,
             _ + O * 0.68 * sin(Re),
-            O * 1.34,
-            b * 0.55,
+            O * 1.58,
+            b * 0.51,
             1,
-            xe ? re : '#a0c568',
+            xe ? re : '#97ae62',
             PI / 2 - Re,
             'crown',
           )
         }
     }
-    !renderer.software && walls.get('flat').pos.length > 37e4 && flush(!0)
+    !renderer.software && walls.get('flat')?.pos.length > 37e4 && flush(!0)
   }
   for (let m of [-1, 1])
     for (let _ = 0; _ < 37; _++) {
@@ -2297,7 +2346,9 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     for (let _ = 352; _ < 462; _ += 8) tree(_, m, rnd(5, 9), _ > 436 ? 1 : 0, 1)
   for (let m of [392, 423]) for (let _ = 942; _ < 1184; _ += 12) tree(m, _, 7, 0)
   for (let m = 345; m < 655; m += 10)
-    (m < 470 || m > 494) && Math.abs(m - 526) > 11 && tree(m, 909, rnd(6, 9), m > 561 && m < 615 ? 1 : 0)
+    (m < 470 || m > 494) &&
+      Math.abs(m - 526) > 11 &&
+      tree(m, 909, rnd(6, 9), m > 561 && m < 615 ? 1 : 0)
   for (let m = 498; m < 559; m += 7) Math.abs(m - 526) > 9 && tree(m, 885, 6, 1, 2)
   for (let { points: m, width: _ } of roads.slice(1, 26))
     for (let b = 1; b < m.length; b++) {
@@ -2345,15 +2396,17 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     [443, 853],
   ]) {
     let b = 5.3
-    ;(box(m, 2, _, 0.39, 4.1, 0.39, '#735945'),
-      emit(ico, m, b, _, 2.5, 3.1, 2.6, '#749c45', 0, 'flat', 1, 1, 0.3))
+    tree(m, _, b * 1.7, 0, 2, true)
   }
   for (let m = 0; m < 18; m++) tree(361 + m * 7, 1231, rnd(6, 11), m % 5 === 2 ? 1 : 0, 2)
-  for (let m = 0; m < 26; m++) tree(567 + m * 4, 1227 - m * 0.55, rnd(6, 11), m % 4 === 1 ? 1 : 0, 2)
+  for (let m = 0; m < 26; m++)
+    tree(567 + m * 4, 1227 - m * 0.55, rnd(6, 11), m % 4 === 1 ? 1 : 0, 2)
   for (let m of [-168, -123, -100, -81])
     for (let _ of [-254, -247, -235, -229, -213, -207, -195, -189])
       tree(...north(_, m), 4.6, _ === -207 || _ === -247 ? 2 : 0)
   for (let m of [-232, -225, -198, -191]) tree(...north(m, -66), 7, 0)
+  for (const k of [-1, 1])
+    tree(...rotated(350, 553, k * 5, k * 1.65), k < 0 ? 5.5 : 4.7, k < 0 ? 0 : 1, 3)
   for (let m of [-29, -23, -17, 4, 10, 16, 22, 28]) tree(...rotated(350, 553, m, -22), 6.7, 0)
   for (let [m, _] of Fc)
     for (let b = 0; b < 24; b++) {
@@ -2379,10 +2432,36 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
           b % 2 ? '#fb9979' : '#ffd570',
         ))
     }
+  // Only on grass verges. Keep clear of all field reservations and entrances.
+  C = 'detail'
+  for (const [x, z, w, d] of [
+    [434, 1274, 47, 12],
+    [528, 1277, 39, 8],
+    [407, 875, 111, 4],
+    [456, 854, 4, 35],
+    [317, 1074, 17, 191],
+    [541, 1103, 56, 8],
+    [608, 977, 14, 130],
+  ]) {
+    for (let j = 0; j < Math.ceil(w * d * 0.108); j++) {
+      const m = x + w * 0.48 * sin(154.23 * j + x),
+        n = z + d * 0.48 * cos(71.436 * j + z)
+      if (
+        roadGap(m, n, 4) < 2 ||
+        inPlot(m, n, 1.8, theatreCourt) ||
+        plots.some((k) => k !== mainLawn && inPlot(m, n, 1.8, k)) ||
+        u.some((k) => inPlot(m, n, 1.8, k)) ||
+        hills(m, n) > 0.03
+      )
+        continue
+      plants.verge(m, 0, n, 0.55 + 0.4 * cos(j))
+    }
+  }
   for (let m of [lake, qs]) {
     let _ = new Path()
     shoreline(_, m)
-    let b = _.getSpacedPoints(112)
+    let b = _.getSpacedPoints(112),
+      lastPost = -1
     for (let E = 1; E < b.length; E++) {
       let F = b[E - 1],
         L = b[E],
@@ -2395,13 +2474,19 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
       )
         continue
       let re = Math.atan2(F.y - L.y, L.x - F.x)
-      if (
-        (box(O, 0.26, q, F.distanceTo(L) + 0.04, 0.57, 0.82, '#c7bca8', re),
-        box(O, 0.59, q, F.distanceTo(L) - 0.04, 0.17, 0.98, '#efe5cc', re),
-        E % 16 < 9 && E % 2 === 0)
-      ) {
-        box(O, 1.19, q, 0.17, 1.1, 0.17, '#6b5746', re)
-        for (let de of [1.15, 1.65]) box(O, de, q, F.distanceTo(L) * 2, 0.09, 0.095, '#755a43', re)
+      C = 'detail'
+      plants.shore(O, q, re, E)
+      const len = F.distanceTo(L)
+      box(O, 0.26, q, len + 0.04, 0.57, 0.82, '#c7bca8', re)
+      box(O, 0.59, q, len - 0.04, 0.17, 0.98, '#efe5cc', re)
+      if (E % 16 < 9) {
+        for (const j of [E - 1, E]) {
+          if (lastPost === j) continue
+          lastPost = j
+          box(b[j].x, 1.19, b[j].y, 0.14, 1.13, 0.14, '#614f43', re)
+          box(b[j].x, 1.78, b[j].y, 0.18, 0.065, 0.18, '#947451', re)
+        }
+        for (const h of [1.15, 1.65]) box(O, h, q, len + 0.035, 0.09, 0.095, '#755a43', re)
       }
     }
   }
@@ -2461,16 +2546,16 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
  float n=noise(v+vec2(time*.5,time*1.5))*.67+noise(v*.55-time)*.33;
  float f=pow(1.-abs(d.y),2.);
  float broad=noise(p.xz*.082+vec2(time*.018,-time*.032));
- vec3 c=mix(vec3(.026,.34,.436),vec3(.13,.61,.632),broad);
- c=mix(c,vec3(.52,.83,.94),f);
+ vec3 c=mix(vec3(.095,.285,.295),vec3(.214,.48,.482),broad);
+ c=mix(c,vec3(.55,.759,.846),f);
  c=mix(c,vec3(.22,.31,.51)+f*vec3(.63,.31,.21),sunset);
  vec4 q=viewProj*vec4(p,1.);
- vec2 uv=q.xy/q.w*.5+.5+vec2(n-.5,noise(v*.54-time)-.5)*vec2(.012,.051);
+ vec2 uv=q.xy/q.w*.5+.5+vec2(n-.5,noise(v*.54-time)-.5)*vec2(.009,.031);
  float edge=smoothstep(.0,.04,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)));
  vec3 reflection=pow(max(texture2D(mirror,clamp(uv,.001,.999)).rgb,vec3(0.)),vec3(.45455));
- c=mix(c,reflection,edge*reflecting*(.28+.58*sqrt(f)));
+ c=mix(c,reflection,edge*reflecting*(.22+.67*sqrt(f)));
  c=mix(c,vec3(.50,.70,.82),frost*.24);
- vec3 lightDir=normalize(mix(vec3(-.41,.52,-.76),vec3(-.25,.15,-.95),sunset));
+ vec3 lightDir=normalize(mix(vec3(-.59,.734,.346),vec3(-.85,.19,.43),sunset));
  vec3 normal=normalize(vec3(.085*(broad-.5),1.,.21*(n-.5)));
  float glint=pow(max(dot(reflect(-d,normal),lightDir),0.),52.);
  float detail=noise(v*vec2(2.,3.)+vec2(-.34,.75)*time);
@@ -2548,8 +2633,8 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
   void main(){
    vec3 d=normalize(dir);float h=max(0.,d.y);float a=atan(d.x,-d.z)/6.2831853;
    vec3 v=texture2D(cloud,vec2(a+.455+time*.00042,asin(h)/1.570796)).rgb;
-   vec3 c=mix(vec3(.772,.898,.987),vec3(.068,.44,.87),1.-exp(-h*4.25));
-   c=mix(c,vec3(.075,.32,.82),smoothstep(.29,1.,h)*.61);
+   vec3 c=mix(vec3(.853,.912,.951),vec3(.169,.484,.795),1.-exp(-h*4.25));
+   c=mix(c,vec3(.103,.338,.684),smoothstep(.29,1.,h)*.61);
    vec3 evening=mix(vec3(1.,.743,.536),vec3(.755,.43,.606),smoothstep(.0,.29,h));
    evening=mix(evening,vec3(.088,.154,.447),smoothstep(.07,.77,h));
    c=mix(c,evening,sunset);
@@ -2557,9 +2642,9 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
    float l=v.r/max(.01,v.g);
    vec3 clouds=mix(mix(vec3(.70,.84,.98),vec3(1.055,1.05,1.),l),mix(vec3(.53,.42,.64),vec3(1.22,.80,.54),l),sunset);
    c=mix(c,clouds,v.g*smoothstep(.012,.112,h));
-   vec3 sun=normalize(mix(vec3(-.41,.52,-.76),vec3(-.25,.15,-.95),sunset));float r=distance(d,sun);
+   vec3 sun=normalize(mix(vec3(-.59,.734,.346),vec3(-.85,.19,.43),sunset));float r=distance(d,sun);
    c+=vec3(1.,.72,.34)*exp(-r*6.2)*(.34+sunset*.35);
-   c=mix(c,vec3(.795,.855,.934),frost*(.38-.14*sunset));
+   c=mix(c,vec3(.795,.855,.934),frost*(.26-.10*sunset));
    c=mix(c,vec3(1.,.985,.864),1.-smoothstep(.025,.028,r));
    gl_FragColor=vec4(mix(c,pow(max(c,vec3(.0001)),vec3(2.2)),linearPass),1.);
   }`,
@@ -2587,7 +2672,15 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
   ;(scene.add(sun, sun.target, hemisphere),
     (scene.background = new Color('#ceefff')),
     (scene.fog = new FogExp2('#caeaff', 0.00114)))
-  let St = ['#fff1d2', '#e2f3ff', '#adc9ec', '#c4e3fc'].map((m) => new Color(m)),
+  const closeLawn = renderer.software ? lawnDetail(group, canvas, groundCanvas) : null
+  const outerTurf = grass.material.map
+  if (!renderer.software)
+    finishSurfaces({ disk, materials, turf: groundCtx.turf, time: Ae, frost: ut })
+  else {
+    const uv = grass.geometry.attributes.uv
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 79, uv.getY(i) * 79)
+  }
+  let St = ['#ffefd7', '#e3f0ff', '#aeb9c8', '#d4e4ee'].map((m) => new Color(m)),
     ca = ['#ff9558', '#c3c0ff', '#8094ca', '#f8ae97'].map((m) => new Color(m)),
     ha = disk.material.map,
     ua = new Color(14477301),
@@ -2597,7 +2690,7 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     Hn = new Map(),
     fs = []
   group.traverse((m) => {
-    if (!m.isMesh || m.material !== materials.flat) return
+    if (!renderer.software || !m.isMesh || m.material !== materials.flat) return
     let _ = m.geometry.attributes.position.array,
       b = []
     for (let E = 0; E < _.length; E += 3)
@@ -2623,12 +2716,12 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
             q = E[F + 2]
           if (O > L + 8 && O > q + 10) {
             let re = Math.max(0.32, Math.min(1, O / 188)) * (0.96 + 0.04 * sin(F * 7))
-            ;((E[F] = 218 * re), (E[F + 1] = 239 * re), (E[F + 2] = 255 * re))
+            ;((E[F] = 194 * re), (E[F + 1] = 211 * re), (E[F + 2] = 227 * re))
           } else
             L > 170 &&
               O > 160 &&
               q > 130 &&
-              ((E[F] = 0.57 * L + 94), (E[F + 1] = 0.58 * O + 98), (E[F + 2] = 0.58 * q + 105))
+              ((E[F] = 0.78 * L + 36), (E[F + 1] = 0.78 * O + 43), (E[F + 2] = 0.78 * q + 53))
         }
         ;(_.putImageData(b, 0, 0), (xr = tex(_)))
       }
@@ -2636,10 +2729,18 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
         (materials.crown.map = m ? Gn : leaves),
         materials.roof.color.set(m ? '#ffffff' : '#f7fafa'),
         (disk.material.map = m ? xr : ha),
-        grass.material.color.set(m ? '#d8e8f3' : '#89ae68'))
-      for (let _ of d) _.material.color.set(m ? '#cbdfea' : '#609c50')
+        grass.material.color.set(m ? '#d8e8f3' : '#e4efd9'))
+      if (closeLawn) closeLawn.visible = !m
+      granite.color.set(m ? '#ebf4ff' : '#ffffff')
+      grass.material.map = m ? null : outerTurf
+      grass.material.needsUpdate = true
+      for (let _ of d) _.material.color.set(m ? '#cbdfea' : '#587d47')
       ;(group.traverse((_) => {
-        if (_.material === materials.lotus || _.material === materials.bloom) {
+        if (
+          _.material === materials.sedge ||
+          _.material === materials.lotus ||
+          _.material === materials.bloom
+        ) {
           _.visible = !m
           return
         }
@@ -2656,8 +2757,8 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
           let O = E[L + 1] > E[L] * 1.1 && E[L + 1] > E[L + 2] * 1.08,
             q =
               _.material === materials.crown
-                ? 0.94
-                : clamp01(O ? 0.46 + 0.71 * F[L + 1] : (F[L + 1] - 0.72) * 3.5)
+                ? clamp01(0.34 + 0.46 * F[L + 1])
+                : clamp01(O ? 0.22 + 0.58 * F[L + 1] : (F[L + 1] - 0.72) * 2.65)
           if (!q) continue
           let re = 0.72 + 0.21 * F[L + 1]
           ;((E[L] += (0.78 * re - E[L]) * q),
@@ -2681,7 +2782,8 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
           let O = F[L],
             q = F[L + 1],
             re = F[L + 2]
-          E.array[O] = q + 0.24 * sin(m * 2.2 + q * 0.11 + re * 0.082) + 0.08 * sin(m * 3.7 + re * 0.22)
+          E.array[O] =
+            q + 0.24 * sin(m * 2.2 + q * 0.11 + re * 0.082) + 0.08 * sin(m * 3.7 + re * 0.22)
         }
         E.needsUpdate = !0
       }
@@ -2721,7 +2823,9 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
           me = _ - re.z,
           xe = de * re.co - me * re.si,
           we = de * re.si + me * re.co
-        Math.abs(xe) < re.w / 2 + 12 && Math.abs(we) < re.d / 2 + 5 && (xe < 0 ? (O = !0) : (q = !0))
+        Math.abs(xe) < re.w / 2 + 12 &&
+          Math.abs(we) < re.d / 2 + 5 &&
+          (xe < 0 ? (O = !0) : (q = !0))
       }
       L = O && q
     }
@@ -2741,8 +2845,12 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
       ),
       (hemisphere.intensity = 1.59 - _ * 0.48),
       (sun.intensity = 2.41 - _ * 0.3),
-      (scene.fog.density = kn ? 0.00215 : 0.00134),
-      kn && (scene.fog.color.lerp(ua, 0.64), (sun.intensity *= 0.74)))
+      (scene.fog.density = kn ? 0.0013 : 0.00155))
+    if (kn) {
+      scene.fog.color.lerp(ua, 0.34)
+      hemisphere.intensity *= 0.91
+      sun.intensity *= 0.82
+    }
   }
   let dn = new Map(),
     vs = (m, _) => Math.floor(m / 32) * 512 + Math.floor(_ / 32)
@@ -2793,7 +2901,7 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     }
     return (
       (Math.hypot(m - 532, _ - 925) < 8 || Math.hypot(m - 463, _ - 673) < 8) && (F += 13),
-      Math.hypot(m - 516, _ - 1186) < 17 && (F = Math.max(27, F)),
+      Math.hypot(m - 516, _ - 1186) < 17 && (F = Math.max(28.1, F)),
       Math.abs(m - 480) < 18 && Math.abs(_ - 1259) < 2 && (F = Math.max(5.5, F)),
       F
     )
