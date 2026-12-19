@@ -630,6 +630,27 @@ var lake = [
     [526, 1252],
     [513, 1264],
   ]
+const waterLevel = 0.165,
+  waterMaxDepth = 8
+// 湖底是向中心倾斜的碗形：岸边 0 米，离岸越远越深，最深 8 米。
+function waterDepth(x, z) {
+  let deepest = 0
+  for (const poly of [lake, qs]) {
+    let inside = false,
+      nearest = Infinity
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [ax, az] = poly[j],
+        [bx, bz] = poly[i],
+        ex = bx - ax,
+        ez = bz - az
+      if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)))
+      nearest = Math.min(nearest, Math.hypot(x - ax - ex * t, z - az - ez * t))
+    }
+    if (inside) deepest = Math.max(deepest, Math.min(waterMaxDepth, nearest * 0.42))
+  }
+  return deepest
+}
 function shoreline(i, e) {
   let t = e[e.length - 1]
   i.moveTo((t[0] + e[0][0]) / 2, (t[1] + e[0][1]) / 2)
@@ -2516,6 +2537,9 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     linearPass = {
       value: 0,
     },
+    swimLod = {
+      value: 0,
+    },
     watermat = new ShaderMaterial({
       side: DoubleSide,
       uniforms: {
@@ -2523,6 +2547,7 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
         sunset: Ge,
         frost: ut,
         linearPass: linearPass,
+        swimLod: swimLod,
         mirror: {
           value: null,
         },
@@ -2535,7 +2560,7 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
       },
       vertexShader: `varying vec3 p;
  void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-      fragmentShader: `uniform float time,sunset,reflecting,frost,linearPass;
+      fragmentShader: `uniform float time,sunset,reflecting,frost,linearPass,swimLod;
  uniform mat4 viewProj;
  uniform sampler2D mirror;
  varying vec3 p;
@@ -2543,8 +2568,18 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
  float noise(vec2 v){vec2 a=floor(v),b=fract(v);b=b*b*(3.-2.*b);return mix(mix(hash(a),hash(a+vec2(1,0)),b.x),mix(hash(a+vec2(0,1)),hash(a+1.),b.x),b.y);}
  void main(){
  vec3 d=normalize(cameraPosition-p);vec2 v=p.xz*vec2(.72,2.91);
- float n=noise(v+vec2(time*.5,time*1.5))*.67+noise(v*.55-time)*.33;
  float f=pow(1.-abs(d.y),2.);
+ if(swimLod>.5){
+  float n0=noise(v+vec2(time*.5,time*1.5));
+  vec3 c0=mix(vec3(.026,.34,.436),vec3(.13,.61,.632),n0);
+  c0=mix(c0,vec3(.52,.83,.94),f);
+  c0=mix(c0,vec3(.22,.31,.51)+f*vec3(.63,.31,.21),sunset);
+  c0=mix(c0,vec3(.50,.70,.82),frost*.24);
+  c0+=((n0-.5)*.095+smoothstep(.77,.97,n0)*.48)*(1.-smoothstep(90.,310.,distance(p,cameraPosition)));
+  gl_FragColor=vec4(mix(c0,pow(max(c0,vec3(.0001)),vec3(2.2)),linearPass),1.);
+  return;
+ }
+ float n=noise(v+vec2(time*.5,time*1.5))*.67+noise(v*.55-time)*.33;
  float broad=noise(p.xz*.082+vec2(time*.018,-time*.032));
  vec3 c=mix(vec3(.095,.285,.295),vec3(.214,.48,.482),broad);
  c=mix(c,vec3(.55,.759,.846),f);
@@ -2575,16 +2610,71 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     let E = new Mesh(b, watermat)
     ;((E.position.y = 0.165), He.add(E))
   }
+  // 水下湖底：近岸浅、湖心深的格网水盆，潜到水下后能看到斜坡与深色湖底。
+  let lakeBed = null
+  {
+    const pos = [],
+      col = [],
+      shallow = new Color('#8ca98f'),
+      deep = new Color('#0b3145'),
+      c = new Color(),
+      step = 2.2
+    const vert = (x, z, d) => {
+      pos.push(x, waterLevel - d + 0.035, z)
+      c.copy(shallow).lerp(deep, Math.min(1, d / waterMaxDepth))
+      col.push(c.r, c.g, c.b)
+    }
+    for (const poly of [lake, qs]) {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+      for (const [x, z] of poly) {
+        x0 = Math.min(x0, x)
+        x1 = Math.max(x1, x)
+        z0 = Math.min(z0, z)
+        z1 = Math.max(z1, z)
+      }
+      for (let z = z0; z < z1; z += step)
+        for (let x = x0; x < x1; x += step) {
+          const a = waterDepth(x, z),
+            b = waterDepth(x + step, z),
+            d = waterDepth(x, z + step),
+            e = waterDepth(x + step, z + step)
+          if (a < 0.16 || b < 0.16 || d < 0.16 || e < 0.16) continue
+          vert(x, z, a)
+          vert(x, z + step, d)
+          vert(x + step, z, b)
+          vert(x + step, z, b)
+          vert(x, z + step, d)
+          vert(x + step, z + step, e)
+        }
+    }
+    const bed = new BufferGeometry()
+    bed.setAttribute('position', new Float32BufferAttribute(pos, 3))
+    bed.setAttribute('color', new Float32BufferAttribute(col, 3))
+    bed.computeVertexNormals()
+    lakeBed = new Mesh(bed, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }))
+    lakeBed.visible = false
+    group.add(lakeBed)
+  }
   let reflectionTarget = new WebGLRenderTarget(mobile ? 384 : 640, mobile ? 256 : 384)
   reflectionTarget.texture.colorSpace = SRGBColorSpace
   let mirrorCam = new PerspectiveCamera(),
     un = new Vector3()
   watermat.uniforms.mirror.value = reflectionTarget.texture
   let zt = -1
+  function setSwim(value) {
+    const on = value ? 1 : 0
+    if (swimLod.value === on) return
+    swimLod.value = on
+    if (lakeBed) lakeBed.visible = !!on
+    if (on) {
+      watermat.uniforms.reflecting.value = 0
+      zt = -1
+    }
+  }
   function reflect(m) {
     if (renderer.software) return
     let _ = m.position
-    if (Math.hypot(_.x - 555, _.z - 1170) > 340) {
+    if (swimLod.value > 0.5 || Math.hypot(_.x - 555, _.z - 1170) > 340) {
       watermat.uniforms.reflecting.value = 0
       return
     }
@@ -2838,8 +2928,8 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
   }
   function atmosphere(m, _) {
     ;((Ae.value = m), (Ge.value = _))
-    for (let E of litFacades) E.emissiveIntensity = _ * _ * 0.82
-    ;((materials.lamp.emissiveIntensity = _ * 2.2),
+    for (let E of litFacades) E.emissiveIntensity = Math.max(_ * _ * 0.82, kn ? 0.24 : 0)
+    ;((materials.lamp.emissiveIntensity = Math.max(_ * 2.2, kn ? 0.72 : 0)),
       [sun.color, hemisphere.color, hemisphere.groundColor, scene.fog.color].forEach((E, F) =>
         E.copy(St[F]).lerp(ca[F], _),
       ),
@@ -2920,6 +3010,12 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     season: season,
     surface: surface,
     breeze: breeze,
+    water: {
+      level: waterLevel,
+      maxDepth: waterMaxDepth,
+      depth: waterDepth,
+    },
+    setSwim: setSwim,
   }
 }
 async function cloudTexture() {

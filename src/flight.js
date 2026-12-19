@@ -68,6 +68,7 @@ renderer.shadowMap.needsUpdate = true
 const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(58, innerWidth / innerHeight, 0.17, 5100)
 let lowPower = false,
+  swimView = false,
   quality = 1,
   graphics = 1,
   resetWeather = false
@@ -112,7 +113,9 @@ function resize() {
       ? [258000, 452000, 850000]
       : [520000, 1350000, 1650000]
     : [950000, 2700000, mobile ? 2980000 : 4200000]
-  renderer.setPixelRatio(Math.min(quality, Math.sqrt(budget[graphics] / innerWidth / innerHeight)))
+  renderer.setPixelRatio(
+    Math.min(quality, Math.sqrt(budget[graphics] / innerWidth / innerHeight)) * (swimView ? 0.82 : 1),
+  )
   renderer.setSize(innerWidth, innerHeight)
   resetWeather = true
 }
@@ -165,7 +168,7 @@ function setSnow(on, persist = true) {
   checkExposure = snow && !renderer.software
   for (const id of ['snow', 'weatherToggle']) $(id).setAttribute('aria-pressed', String(snow))
   $('weatherToggle').innerHTML = icon('snow') + (snow ? '初雪已开' : '开启初雪')
-  $('snow').title = snow ? '关闭初雪 F' : '开启初雪 F'
+  $('snow').title = snow ? '关闭初雪 P' : '开启初雪 P'
   $('snow').setAttribute('aria-label', snow ? '关闭初雪' : '开启初雪')
   if (persist)
     try {
@@ -351,7 +354,7 @@ function setSound() {
   audio.resume().catch(() => {})
   sound = !sound
   $('audio').innerHTML = icon(sound ? 'sound' : 'mute')
-  $('audio').title = sound ? '关闭声音 M' : '开启声音 M'
+  $('audio').title = sound ? '关闭声音 Y' : '开启声音 Y'
   $('audio').setAttribute('aria-label', sound ? '关闭声音' : '开启声音')
   if (sound) chime([523, 659, 784])
   else wind.gain.setTargetAtTime(0, audio.currentTime, 0.08)
@@ -426,6 +429,7 @@ function dismiss() {
   last = performance.now()
   clearInput()
   document.activeElement?.blur()
+  if (walk.resumeLookLock) walk.resumeLookLock()
 }
 function start() {
   dismiss()
@@ -441,6 +445,8 @@ function open(page) {
   $('photos').hidden = page !== 'photos'
   paused = true
   clearInput()
+  if (walk.suspendLookLock) walk.suspendLookLock()
+  if (walk.active) walk.release()
   $('dialog').hidden = false
   $('menu').hidden = page !== 'menu'
   $('map').hidden = page !== 'map'
@@ -727,6 +733,10 @@ categories.forEach(([label], i) => {
   tab.onclick = () => chart(i)
   tabs.append(tab)
 })
+function visitRange(name, framing) {
+  const court = name.endsWith('球场')
+  return framing ? framing[0] : court ? 0 : /(苑|操场|体育馆|草坪|公寓)/.test(name) ? 94 : 72
+}
 function visit([name, x, z, a, , framing]) {
   const view = vistas.get(name)
   if (view) {
@@ -776,7 +786,7 @@ function visit([name, x, z, a, , framing]) {
     return
   }
   const court = name.endsWith('球场')
-  const range = framing ? framing[0] : court ? 0 : /(苑|操场|体育馆|草坪|公寓)/.test(name) ? 94 : 72
+  const range = visitRange(name, framing)
   courtTilt = court ? 1 : 0
   let sx = x + sin(a) * range,
     sz = z + cos(a) * range
@@ -796,6 +806,30 @@ function visit([name, x, z, a, , framing]) {
   previewTilt = 1
   toast(name + ' · 已悬停')
 }
+function walkAnchor(data, j, i, launch) {
+  const entry = data[j],
+    name = entry[0]
+  if (!i) return [entry[6] ?? entry[1], entry[3], name]
+  if (launch || vistas.has(name)) return [entry[1], entry[2], name]
+  const a = entry[3],
+    range = visitRange(name, entry[5])
+  return [entry[1] + sin(a) * range, entry[2] + cos(a) * range, name]
+}
+function mapSelect(go, spot) {
+  return () => {
+    if (walk.active) {
+      if (!walk.teleportTo(spot[0], spot[1], spot[2])) {
+        $('hint').textContent = walk.picking
+          ? '先选一位同学，再点目的地传送。'
+          : '这个地点附近没有适合站立的位置，换个地点试试。'
+        return
+      }
+      dismiss()
+      return
+    }
+    go()
+  }
+}
 function chart(i = 0) {
   Array.from(tabs.children).forEach((b, k) => b.setAttribute('aria-pressed', String(i === k)))
   $('hint').textContent = i
@@ -807,6 +841,10 @@ function chart(i = 0) {
   if (categories[i][0] === '航拍')
     $('hint').textContent = '上北下南。点选区域俯瞰，拖动画面环视，前进可恢复飞行。'
   if (launch) $('hint').textContent = '点选路线直接低空起飞，沿途可自由转向。'
+  if (walk.active)
+    $('hint').textContent = walk.person
+      ? '点地名或编号，把当前同学传送到那里；按 M 或 Esc 收起。'
+      : '先选一位同学，再点目的地传送。'
   let data = launch ? flights : i ? categories[i][1].map((n) => guide.get(n)) : spots
   let xs = data.map((s) => s[1]),
     zs = data.map((s) => s[2])
@@ -826,9 +864,13 @@ function chart(i = 0) {
   list.scrollTop = 0
   pins = []
   data.forEach(([name, x, z], j) => {
+    const anchor = walkAnchor(data, j, i, launch)
     let [u, v] = project(x, z),
       ok = !i && seen.has(j),
-      select = launch ? () => takeoff(data[j]) : i ? () => visit(data[j]) : () => jump(j)
+      select = mapSelect(
+        launch ? () => takeoff(data[j]) : i ? () => visit(data[j]) : () => jump(j),
+        anchor,
+      )
     // 近邻标记错开，细线回指原坐标。
     let ox = u,
       oy = v
@@ -1037,19 +1079,39 @@ const controls = [
 addEventListener('keydown', (e) => {
   let k = e.code
   if (e.metaKey || e.altKey) return
+  // 鼠标隐藏是全局开关：步行、暂停面板、飞行里都只有再按 L 才会把光标还出来。
+  if (!e.repeat && k === 'KeyL') {
+    e.preventDefault()
+    walk.toggleLock()
+    return
+  }
   // 只有步行视角接收 Ctrl 移动组合，保留其他模式和浏览器快捷键。
   if (e.ctrlKey) {
-    if (walk.active && !walk.picking && walk.person?.kind !== 2) walk.key(e)
+    if (walk.active && !paused && !walk.picking && walk.person?.kind !== 2) walk.key(e)
+    return
+  }
+  if (paused) {
+    // 地图打开时 M / Tab 收起，Esc 先关面板；不要把这些按键传给步行角色。
+    if (k === 'Escape' || ((k === 'KeyM' || k === 'Tab') && !$('map').hidden)) {
+      if (k !== 'Escape') e.preventDefault()
+      if (!e.repeat) dismiss()
+    }
     return
   }
   if (walk.active) {
-    if (!e.repeat && k === 'KeyM') setSound()
-    if (!e.repeat && k === 'KeyF') setSnow(!snow)
+    if (!e.repeat && k !== 'Escape' && k !== 'KeyG' && k !== 'KeyM') walk.ensureLookLock?.()
+    if (!e.repeat && k === 'KeyM') {
+      e.preventDefault()
+      open('map')
+      return
+    }
+    if (!e.repeat && k === 'KeyY') setSound()
+    if (!e.repeat && k === 'KeyP') setSnow(!snow)
     if (!e.repeat && k === 'KeyT') setTime()
     walk.key(e)
     return
   }
-  if (!paused && !e.repeat && k === 'KeyP') {
+  if (!e.repeat && k === 'KeyO') {
     walk.pick()
     return
   }
@@ -1057,15 +1119,14 @@ addEventListener('keydown', (e) => {
     if (hidden) {
       hidden = false
       $('hud').hidden = false
-    } else paused ? dismiss() : open('menu')
+    } else open('menu')
     return
   }
-  if (k === 'Tab' && (!paused || !$('map').hidden)) {
+  if (k === 'Tab' || k === 'KeyM') {
     e.preventDefault()
-    if (!e.repeat) paused ? dismiss() : open('map')
+    if (!e.repeat) open('map')
     return
   }
-  if (paused) return
   if (e.target.nodeName === 'BUTTON' && k === 'Enter') return
   if (k === 'Space' || k === 'Enter' || controls.includes(k)) {
     e.preventDefault()
@@ -1082,14 +1143,14 @@ addEventListener('keydown', (e) => {
   }
   if (!e.repeat && ['Digit1', 'Digit2', 'Digit3'].includes(k)) setMode(Number(k[5]) - 1)
   if (e.repeat) return
-  if (k === 'KeyF') $('snow').onclick()
+  if (k === 'KeyP') $('snow').onclick()
   if (active) {
     if (k === 'KeyN') fire()
     if (k === 'KeyQ' || k === 'KeyE') stunt(k === 'KeyQ' ? -1 : 1)
     if (k === 'KeyX') stunt(0, true)
   }
   if (k === 'KeyC') setCam()
-  if (k === 'KeyM') setSound()
+  if (k === 'KeyY') setSound()
   if (k === 'KeyT') setTime()
   if (k === 'KeyH' && active && !mobile) {
     hidden = !hidden
@@ -1443,6 +1504,12 @@ function slipstream(dt) {
 let extraTime = 0
 function paint() {
   photos?.update(light, snow)
+  const swimming = !!walk.person?.swimming
+  if (swimming !== swimView) {
+    swimView = swimming
+    resize()
+  }
+  land.setSwim(swimming)
   let vis = plane.visible
   plane.visible = false
   land.linearPass.value = 1
@@ -1518,7 +1585,7 @@ function loop(now) {
     dt = clamp(raw, 0, renderer.software ? 0.18 : 0.09)
   last = now
   if (walk.active) {
-    explore(dt)
+    if (!paused) explore(dt)
     return
   }
   if (

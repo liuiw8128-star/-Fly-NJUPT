@@ -1,10 +1,13 @@
-import { createRig, animateRig } from './rig.js'
+import { createRig, animateRig, animateSwim, animateOdm } from './rig.js'
 import { closeModels } from './people.js'
+import { parkedBikes } from './bikes.js'
+import { createParkedBikeInstances } from './bike-instances.js'
 import { population } from './students.js'
 import { createPose, samplePose } from './gait.js'
 import * as T from '../vendor/three.js'
 const { sin, cos, PI, hypot } = Math,
   tau = PI * 2
+const sides = [-1, 1]
 // 活动只在玩家附近更新。所有小模型共用一个动态绘制批次。
 export function campusLife(scene, land, software) {
   const crowd = population(land),
@@ -22,6 +25,11 @@ export function campusLife(scene, land, software) {
   mesh.frustumCulled = false
   geom.boundingSphere = new T.Sphere(new T.Vector3(420, 10, 745), 980)
   scene.add(mesh)
+  const parkedInstances = createParkedBikeInstances(parkedBikes),
+    detailedBikes = new Set(),
+    parkedNear = []
+  scene.add(parkedInstances.mesh)
+  parkedInstances.sync(detailedBikes)
   const cube = new T.BoxGeometry().toNonIndexed(),
     oval = new T.IcosahedronGeometry(0.5, 0)
   const palette = new Map(),
@@ -31,6 +39,14 @@ export function campusLife(scene, land, software) {
     z = 0,
     c = 1,
     s = 0
+  let wheelieOn = false,
+    wheelieCos = 1,
+    wheelieSin = 0,
+    trickOn = false,
+    trickCos = 1,
+    trickSin = 0,
+    trickRollCos = 1,
+    trickRollSin = 0
   function origin(X, Z, a = 0) {
     x = X
     z = Z
@@ -77,17 +93,65 @@ export function campusLife(scene, land, software) {
       return
     }
     for (let j = 0; j < p.length; j += 3) {
-      const U = u + p[j] * w,
-        V = v + p[j + 2] * d * ct + p[j + 1] * h * st
+      let U = u + p[j] * w
+      let V = v + p[j + 2] * d * ct + p[j + 1] * h * st
+      let Y = y + p[j + 1] * h * ct - p[j + 2] * d * st
+      let ny = ct * n[j + 1] - st * n[j + 2],
+        nz = st * n[j + 1] + ct * n[j + 2],
+        nx = n[j]
+      if (wheelieOn) {
+        // 绕后轮接地点 (y=0, v=-0.585) 把整辆车和骑手一起翘起。
+        const dy = Y,
+          dv = V + 0.585
+        Y = dy * wheelieCos + dv * wheelieSin
+        V = -0.585 - dy * wheelieSin + dv * wheelieCos
+        const turned = ny * wheelieCos + nz * wheelieSin
+        nz = -ny * wheelieSin + nz * wheelieCos
+        ny = turned
+      }
+      if (trickOn) {
+        // 空中整组骑手与单车一起做腾空后空翻，同时压一点 tabletop 侧倾。
+        const dy0 = Y - 0.93
+        const u0 = U,
+          nx0 = nx
+        U = u0 * trickRollCos - dy0 * trickRollSin
+        Y = 0.93 + u0 * trickRollSin + dy0 * trickRollCos
+        nx = nx0 * trickRollCos - ny * trickRollSin
+        ny = nx0 * trickRollSin + ny * trickRollCos
+        const dy1 = Y - 0.93,
+          dv = V,
+          x1 = nx
+        Y = 0.93 + dy1 * trickCos + dv * trickSin
+        V = -dy1 * trickSin + dv * trickCos
+        nx = x1
+        const turned = ny * trickCos + nz * trickSin
+        nz = -ny * trickSin + nz * trickCos
+        ny = turned
+      }
       xyz[ptr] = x + U * c + V * s
-      xyz[ptr + 1] = y + p[j + 1] * h * ct - p[j + 2] * d * st
+      xyz[ptr + 1] = Y
       xyz[ptr + 2] = z - U * s + V * c
-      const ny = ct * n[j + 1] - st * n[j + 2],
-        nz = st * n[j + 1] + ct * n[j + 2]
-      const k = 0.76 + 0.21 * ny - 0.145 * (c * n[j] + s * nz) + 0.101 * (c * nz - s * n[j])
+      const k = 0.76 + 0.21 * ny - 0.145 * (c * nx + s * nz) + 0.101 * (c * nz - s * nx)
       rgb[ptr++] = color.r * k
       rgb[ptr++] = color.g * k
       rgb[ptr++] = color.b * k
+    }
+  }
+  // 由 drawHuman 在画完地面影子之后、画车之前调用；0 表示放下前轮。
+  part.leanCycle = (angle = 0) => {
+    wheelieOn = angle !== 0
+    if (angle) {
+      wheelieCos = cos(angle)
+      wheelieSin = sin(angle)
+    }
+  }
+  part.trickCycle = (spin = 0, roll = 0) => {
+    trickOn = Math.abs(spin) > 0.0001 || Math.abs(roll) > 0.0001
+    if (trickOn) {
+      trickCos = cos(spin)
+      trickSin = sin(spin)
+      trickRollCos = cos(roll)
+      trickRollSin = sin(roll)
     }
   }
   const ring = new T.TorusGeometry(0.355, 0.044, 3, 12).rotateY(PI / 2).toNonIndexed()
@@ -118,8 +182,147 @@ export function campusLife(scene, land, software) {
   const close = closeModels(part, cube, oval, pivot)
   const pose = createPose()
   const ink = 0x20304b
+  // 立体机动装置：腰间双刀箱、背部气瓶与调节器、胸前交叉皮带，以及手中的握把和刀身。
+  const odmUp = new T.Vector3(0, 1, 0),
+    odmA = new T.Vector3(),
+    odmB = new T.Vector3(),
+    odmMid = new T.Vector3(),
+    odmDir = new T.Vector3(),
+    odmQ = new T.Quaternion(),
+    odmMuzzles = [new T.Vector3(), new T.Vector3()]
+  let odmMuzzlesReady = false,
+    playerRef = null
+  function odmBone(a, b, width, color, shape = cube, depth = width) {
+    odmMid.addVectors(a, b).multiplyScalar(0.5)
+    odmDir.subVectors(b, a)
+    const len = odmDir.length()
+    if (len < 0.001) return
+    odmQ.setFromUnitVectors(odmUp, odmDir.multiplyScalar(1 / len))
+    pivot(odmMid, odmQ)
+    part(0, 0, 0, width, len + 0.015, depth, color, shape)
+  }
+  function odmLocal(out, rotation, u, y, v) {
+    return out.set(u, y, v).applyQuaternion(rotation).add(rig.root)
+  }
+  function drawOdmGear(p, time) {
+    const o = p.odm,
+      leather = 0x3a251d,
+      leatherHi = 0x825f47,
+      brass = 0xc9a45c,
+      brassHi = 0xf0d797,
+      armor = 0x32495b,
+      edge = 0x8fa7b3,
+      dark = 0x152331,
+      tank = 0x3e6673,
+      shine = 0xddebed,
+      live = o.mode !== 'ready' && o.mode !== 'miss' && o.mode !== 'cling'
+    pivot(rig.root, rig.pelvis)
+    // 双肩而来的交叉胸带和横向固定带，全部随身躯转动。
+    for (const s of [-1, 1]) {
+      odmLocal(odmA, rig.chest, s * 0.188, 0.435, 0.173)
+      odmLocal(odmB, rig.chest, -s * 0.174, 0.078, 0.187)
+      odmBone(odmA, odmB, 0.031, leather, cube, 0.03)
+      odmLocal(odmA, rig.chest, s * 0.191, 0.331, 0.181)
+      odmLocal(odmB, rig.chest, s * 0.182, 0.086, 0.188)
+      odmBone(odmA, odmB, 0.02, leatherHi, cube, 0.022)
+    }
+    odmLocal(odmA, rig.chest, -0.203, 0.309, 0.185)
+    odmLocal(odmB, rig.chest, 0.203, 0.309, 0.185)
+    odmBone(odmA, odmB, 0.029, leather, cube, 0.027)
+    // 腰带、髋侧锁扣和大腿皮带。
+    pivot(rig.root, rig.pelvis)
+    part(0, 0.048, 0.2, 0.49, 0.08, 0.055, leather, cube)
+    part(0, 0.048, -0.205, 0.49, 0.08, 0.055, leather, cube)
+    part(0, 0.05, 0.231, 0.105, 0.067, 0.022, brass, cube)
+    part(0, 0.05, 0.244, 0.048, 0.037, 0.013, brassHi, cube)
+    for (const side of sides) {
+      part(side * 0.252, 0.048, 0, 0.054, 0.08, 0.39, leather, cube)
+      part(side * 0.257, 0.05, 0.17, 0.061, 0.062, 0.026, brass, cube)
+      part(side * 0.165, -0.24, 0.014, 0.188, 0.052, 0.22, leather, oval)
+
+      // 大腿外侧的双层刀箱：主装甲、上下盖板、外侧轨和露在后方的银色刀背。
+      const x = side * 0.303
+      part(side * 0.248, 0.05, -0.018, 0.105, 0.092, 0.255, dark, cube)
+      part(x, -0.018, -0.01, 0.14, 0.405, 0.315, armor, cube)
+      part(x, 0.176, -0.01, 0.154, 0.048, 0.337, edge, cube)
+      part(x, -0.221, -0.01, 0.15, 0.04, 0.337, dark, cube)
+      part(side * 0.381, -0.018, -0.01, 0.022, 0.33, 0.265, 0x718b9b, cube)
+      part(side * 0.303, 0.022, -0.176, 0.112, 0.318, 0.027, 0x1d2e3d, cube)
+      part(side * 0.303, 0.024, -0.193, 0.05, 0.317, 0.017, 0xb7c9cf, cube)
+      part(x + 0.04, 0.024, -0.193, 0.031, 0.295, 0.023, shine, cube)
+      part(x - 0.04, 0.024, -0.193, 0.031, 0.295, 0.023, shine, cube)
+      part(side * 0.303, -0.132, 0.154, 0.068, 0.068, 0.032, edge, cube)
+      part(side * 0.303, 0.12, 0.154, 0.074, 0.052, 0.03, brass, cube)
+      // 腿侧发射器喷口，银色小圆盖朝后。
+      part(side * 0.303, 0.146, -0.194, 0.075, 0.075, 0.07, armor, cube)
+      part(side * 0.303, 0.146, -0.234, 0.046, 0.046, 0.038, brassHi, oval)
+
+      // 背后的气瓶和铜阀。
+      part(side * 0.108, 0.012, -0.248, 0.122, 0.342, 0.116, tank, oval)
+      part(side * 0.108, 0.169, -0.248, 0.096, 0.057, 0.099, brass, oval)
+      part(side * 0.108, 0.2, -0.248, 0.05, 0.05, 0.053, leatherHi, cube)
+      part(side * 0.108, -0.155, -0.248, 0.105, 0.043, 0.105, dark, oval)
+      part(side * 0.108, 0.036, -0.32, 0.04, 0.268, 0.016, 0x7c98a0, cube)
+      part(side * 0.108, 0.13, -0.327, 0.05, 0.026, 0.025, brassHi, cube)
+    }
+    part(0, 0.052, -0.236, 0.228, 0.127, 0.106, dark, cube)
+    part(0, 0.058, -0.303, 0.155, 0.071, 0.051, brass, cube)
+    part(0, 0.061, -0.335, 0.062, 0.062, 0.03, brassHi, oval)
+    part(0, 0.02, -0.335, 0.089, 0.019, 0.02, dark, cube)
+
+    // 手中的扳机握把；只有进入机动状态才从握把里抽出刀身，平时收在刀箱里。
+    for (const l of rig.limbs) {
+      odmDir.subVectors(l.hand, l.elbow)
+      if (odmDir.lengthSq() < 0.00001) continue
+      odmDir.normalize()
+      odmA.copy(l.hand).addScaledVector(odmDir, -0.095)
+      odmB.copy(l.hand).addScaledVector(odmDir, 0.085)
+      odmBone(odmA, odmB, 0.071, 0x25313c, cube, 0.06)
+      odmA.copy(l.hand).addScaledVector(odmDir, 0.048)
+      odmB.copy(l.hand).addScaledVector(odmDir, 0.1)
+      odmBone(odmA, odmB, 0.084, brass, cube, 0.072)
+      if (live) {
+        odmA.copy(l.hand).addScaledVector(odmDir, 0.095)
+        odmB.copy(l.hand).addScaledVector(odmDir, 0.68)
+        odmBone(odmA, odmB, 0.031, shine, cube, 0.021)
+        odmA.copy(l.hand).addScaledVector(odmDir, 0.125)
+        odmB.copy(l.hand).addScaledVector(odmDir, 0.57)
+        odmBone(odmA, odmB, 0.011, 0x8ca3b0, cube, 0.029)
+      }
+    }
+
+    // 双索从这里出膛：留在腰后上方，绳索随后由 drawOdmLines 画到世界坐标。
+    if (p === playerRef) {
+      for (let i = 0; i < 2; i++) {
+        const s = i ? 1 : -1,
+          local = odmLocal(odmA, rig.pelvis, s * 0.303, 0.146, -0.237)
+        const target = odmMuzzles[i]
+        target.set(
+          baseX + local.x * rightX + local.z * rightZ,
+          local.y + (p.y || 0),
+          baseZ - local.x * rightZ + local.z * rightX,
+        )
+      }
+      odmMuzzlesReady = true
+    }
+    pivot()
+  }
   function human(p, high, time, eye = null) {
-    const { x: X, z: Z, a, id: i, phase, kind, dist, shirt = coats[i % 8], run, step, weight } = p
+    const {
+      x: X,
+      z: Z,
+      a,
+      id: i,
+      phase,
+      kind,
+      dist,
+      shirt = coats[i % 8],
+      run,
+      step,
+      weight,
+      bikePaint = 0,
+      wheelie = 0,
+    } = p
     if (eye) origin(eye.x, eye.z, p.eyeView.yaw)
     else origin(X, Z, a)
     const cycle = kind === 2,
@@ -131,9 +334,45 @@ export function campusLife(scene, land, software) {
       heading = eye ? p.eyeView.yaw : a
       rightX = c
       rightZ = s
-      if (!cycle) animateRig(rig, p, pose, time)
+      if (!cycle) {
+        if (p.swimming) animateSwim(rig, p, pose, time)
+        else if (p.odm?.equipped) animateOdm(rig, p, pose, time)
+        else animateRig(rig, p, pose, time)
+      }
       rig.aboveGround = p.airborne ? Math.max(0, p.y - p.shadowY) : 0
-      close(i, phase, kind, shirt, pose, dist < 10, cycle ? null : rig, eye ? p : null, eye?.y)
+      let trickSpin = 0,
+        trickTilt = 0,
+        cycleLift = 0
+      if (cycle && p.airborne) {
+        cycleLift = Math.max(0, (p.y || 0) - (p.shadowY || 0))
+        if (p.bikeTrick) {
+          const total = Math.max(0.25, p.airDuration || 1),
+            tuck = Math.max(0, Math.min(1, p.airTime / total)),
+            spinT = Math.max(0, Math.min(1, (tuck - 0.035) / 0.79)),
+            direction = p.bikeJumpDir || 1
+          trickSpin = spinT * spinT * (3 - 2 * spinT) * PI * 2 * direction
+          trickTilt = Math.sin(PI * tuck) * 0.38 * direction
+        }
+      }
+      close(
+        i,
+        phase,
+        kind,
+        shirt,
+        pose,
+        dist < 10,
+        cycle ? null : rig,
+        eye ? p : null,
+        eye?.y,
+        bikePaint,
+        wheelie,
+        trickSpin,
+        trickTilt,
+        cycleLift,
+        p,
+      )
+      if (!eye && !cycle && p.odm?.equipped) drawOdmGear(p, time)
+      if (cycle) part.leanCycle(0)
       pivot()
       return
     }
@@ -232,10 +471,103 @@ export function campusLife(scene, land, software) {
       )
     }
     if (cycle) {
-      part(0, 0.58, 0, 0.13, 0.13, 1.26, 0xf9b52d)
+      const tint = bikePaint ? 0xff7a1f : 0x14d0b4
+      part(0, 0.58, 0, 0.13, 0.13, 1.26, tint)
       part(0, 0.82, 0.54, 0.08, 0.99, 0.1, ink, cube, -0.2)
-      part(0, 1.3, 0.47, 0.74, 0.09, 0.1, ink)
+      part(0, 1.3, 0.47, 0.74, 0.09, 0.1, tint)
+      part(0, 1.0, 0.6, 0.44, 0.28, 0.29, tint)
     }
+  }
+  // 双索、飞行的钩头和命中后拉紧的缆绳。和人物共用同一个动态顶点批次。
+  function drawOdmLines(player, time) {
+    const o = player?.odm
+    if (!o?.equipped) return
+    const st = o.mode
+    if (st !== 'shoot' && st !== 'hooked' && st !== 'reel' && st !== 'reelTarget' && st !== 'miss') return
+    let ax, ay, az
+    if (st === 'miss') {
+      if (!o.missEnd) return
+      ax = o.missEnd.x
+      ay = o.missEnd.y
+      az = o.missEnd.z
+    } else if (o.anchor) {
+      ax = o.anchor.x
+      ay = o.anchor.y
+      az = o.anchor.z
+    } else if (st === 'shoot' && o.shot) {
+      ax = o.shot.missX
+      ay = o.shot.missY
+      az = o.shot.missZ
+      if (ax === undefined) return
+    } else return
+
+    const muzzles = odmMuzzles
+    if (!odmMuzzlesReady) {
+      const ca = cos(player.a || 0),
+        sa = sin(player.a || 0),
+        baseY = (player.y || 0) + (st === 'reel' ? 0.87 : 0.85)
+      for (let i = 0; i < 2; i++) {
+        const side = i ? 1 : -1,
+          u = side * 0.303,
+          v = -0.237
+        muzzles[i].set(player.x + u * ca + v * sa, baseY + 0.146, player.z - u * sa + v * ca)
+      }
+    }
+    let progress = 1
+    if (st === 'shoot' && o.shot) progress = Math.max(0, Math.min(1, o.shot.t))
+    else if (st === 'miss') progress = Math.max(0, 1 - o.missT / 0.22)
+
+    // 绳索用世界坐标画；先退出人物局部坐标系，避免沿用最后一个路人的位置和朝向。
+    origin(0, 0, 0)
+    baseX = baseZ = heading = 0
+    rightX = 1
+    rightZ = 0
+    basis = null
+    const from = new T.Vector3(),
+      aim = new T.Vector3(),
+      end = new T.Vector3()
+    for (let i = 0; i < 2; i++) {
+      from.copy(muzzles[i])
+      if (st === 'shoot' && o.shot && !o.anchor) {
+        aim.set(ax, ay, az)
+      } else {
+        // 两个钩头在锚点两侧隔开一点，命中人物/单车时也是左右双索。
+        let px = -(az - from.z),
+          pz = ax - from.x
+        const plen = hypot(px, pz) || 1
+        px /= plen
+        pz /= plen
+        const off = i ? 0.036 : -0.036
+        aim.set(ax + px * off, ay, az + pz * off)
+      }
+      end.copy(from).lerp(aim, progress)
+      odmBone(from, end, 0.019, 0xd8f7ff, cube, 0.018)
+      // 钩头：亮钢色的四棱尖头、两枚翼片和尾部的暗色箍。
+      pivot(end, odmQ)
+      part(0, 0, 0, 0.085, 0.125, 0.085, 0xf0fcff, oval)
+      part(0, -0.058, 0, 0.066, 0.056, 0.066, 0x577e93, cube)
+      part(0.057, 0.012, 0, 0.032, 0.13, 0.042, 0xb9d5df, cube)
+      part(-0.057, 0.012, 0, 0.032, 0.13, 0.042, 0xb9d5df, cube)
+    }
+    pivot()
+    if (o.vent > 0.03 && (st === 'shoot' || st === 'reel' || st === 'miss')) {
+      // 腿侧喷口喷出的浅色瓦斯雾，越飘越淡，不用额外贴图。
+      const a = Math.min(1, o.vent),
+        seed = Math.floor(o.clock * 24)
+      for (let side = -1; side <= 1; side += 2)
+        for (let k = 0; k < 3; k++) {
+          const q = ((seed + k * 3.7 + side) % 2 + 2) % 2,
+            age = q * 0.28,
+            r = 0.055 + 0.17 * age
+          origin(
+            player.x + side * 0.29 * cos(player.a) + 0.12 * sin(time * 4 + k + side),
+            player.y + 0.86 + 0.09 * q,
+            player.z - side * 0.29 * sin(player.a) - 0.14 - 0.32 * age,
+          )
+          part(0, 0, 0, r, r * 0.8, r * 1.3, k === 1 ? 0xe9fbff : 0xb6e7f1, oval, age * 5)
+        }
+    }
+    pivot()
   }
   function ringlet(X, Z, r, color, stretch = 1) {
     const count = 18
@@ -249,11 +581,27 @@ export function campusLife(scene, land, software) {
   const petal = new T.OctahedronGeometry(0.5, 0)
   const down = new T.IcosahedronGeometry(0.5, 1)
   const dorms = land.dorms
+  // 4 只黑天鹅共用一套可接管状态：wild 沿湖面巡游，ridden 跟着玩家，falling 是空中下车后自由坠落。
+  const swans = Array.from({ length: 4 }, (_, i) => ({
+    id: i,
+    state: 'wild',
+    env: 'water',
+    x: 548 + (13 + i * 2.3),
+    z: 1151,
+    y: 0,
+    a: 0,
+    phase: i * 0.9,
+    vy: 0,
+    wheelie: 0,
+    gooseSpeed: 0,
+  }))
   const wake = [],
     spray = []
   let lastDrop = 0
   function tick(t, dt, pos, heading, speed, light, snow, reset, skip = null, player = null) {
     ptr = 0
+    playerRef = player
+    odmMuzzlesReady = false
     const near = (X, Z, r = 155) => hypot(pos.x - X, pos.z - Z, pos.y) < r
     if (reset) {
       wake.length = spray.length = 0
@@ -345,6 +693,31 @@ export function campusLife(scene, land, software) {
         }
       }
     }
+    drawOdmLines(player, t)
+    // 800 辆停靠单车：全部由 InstancedMesh 画轻量版；最近几辆再换成精细车模。
+    // 被骑走的车两者都不在这里画，骑行者会用同一套精细车模。
+    detailedBikes.clear()
+    parkedNear.length = 0
+    const detailedCount = software ? 4 : 10
+    for (const bike of parkedBikes) {
+      if (bike.taken) continue
+      const d = hypot(pos.x - bike.x, pos.z - bike.z, pos.y - (bike.y || 0) - 1.1)
+      if (d > (software ? 30 : 45)) continue
+      bike._distance = d
+      parkedNear.push(bike)
+    }
+    parkedNear.sort((a, b) => a._distance - b._distance)
+    const detailed = Math.min(detailedCount, parkedNear.length)
+    for (let i = 0; i < detailed; i++) {
+      const bike = parkedNear[i]
+      detailedBikes.add(bike)
+      const by = bike.y || 0,
+        begin = ptr
+      origin(bike.x, bike.z, bike.a)
+      close.bicycle(bike.phase, true, bike.paint)
+      if (by) for (let j = begin + 1; j < ptr; j += 3) xyz[j] += by
+    }
+    parkedInstances.sync(detailedBikes)
     for (let i = 0; i < 2; i++) {
       let p = (t * 7.3 + 125 * i) % 260,
         Z = i ? 910 + p : 1170 - p,
@@ -392,64 +765,56 @@ export function campusLife(scene, land, software) {
         }
       }
     }
-    // 黑天鹅沿原路径游动。翼羽和颈部的起伏与水面相连。
-    if (near(548, 1151, 180))
-      for (let i = 0; i < 4; i++) {
-        let a = t * 0.14 + i * 0.38,
-          X = 548 + (13 + i * 2.3) * cos(a),
-          Z = 1151 + (7 + i * 1.45) * sin(a)
-        const dir = Math.atan2(-sin(a) * 1.7, cos(a))
-        for (let j = 1; j <= 2; j++)
-          ringlet(
-            X - j * sin(dir),
-            Z - j * cos(dir),
-            0.65 + j * 0.37 + 0.09 * sin(3 * t + i),
-            0xade4ed,
-            0.64,
-          )
-        origin(X, Z, dir)
-        const bob = 0.031 * sin(2 * t + i),
-          fine = near(X, Z, 54) && ptr / 3 < cap - 6100
-        part(0, 0.484 + bob, 0, 1.12, 0.805, 2.1, 0x142535, fine ? down : oval)
-        if (fine) {
-          for (let side of [-1, 1]) {
-            part(side * 0.383, 0.659 + bob, -0.126, 0.531, 0.517, 1.59, 0x263a4d, down, 0.17)
-            for (let k = 0; k < 4; k++)
-              part(
-                side * (0.438 - k * 0.035),
-                0.714 + k * 0.043 + bob,
-                -0.411 - k * 0.135,
-                0.242,
-                0.221,
-                0.796,
-                k === 3 ? 0xd3dfe6 : k % 2 ? 0x213042 : 0x30475d,
-                oval,
-                0.32 + k * 0.067,
-              )
+    // 黑天鹅：wild 沿湖面巡游；被骑走时交给玩家模型；free / falling 留在原地或坠落。
+    if (near(548, 1151, 185))
+      for (const sw of swans) {
+        const i = sw.id
+        if (sw.state === 'wild') {
+          const a = t * 0.14 + i * 0.38
+          sw.x = 548 + (13 + i * 2.3) * cos(a)
+          sw.z = 1151 + (7 + i * 1.45) * sin(a)
+          sw.a = Math.atan2(-sin(a) * 1.7, cos(a))
+          sw.y = 0
+          sw.env = 'water'
+          sw.phase = t * 2.2 + i * 0.9
+          sw.gooseSpeed = 1
+        } else if (sw.state === 'falling') {
+          sw.vy -= 18 * dt
+          const next = sw.y + sw.vy * dt
+          const water = land.water.depth(sw.x, sw.z) > 0.02
+          const floor = water ? 0 : land.surfaces.support(sw.x, sw.z, sw.y + 0.31, 0.28)
+          sw.phase = (sw.phase || 0) + dt * 7
+          sw.gooseSpeed = 1
+          if (sw.vy <= 0 && next <= floor + 0.02) {
+            sw.y = floor
+            sw.vy = 0
+            sw.state = 'free'
+            sw.env = water ? 'water' : 'land'
+          } else {
+            sw.y = next
+            sw.env = 'air'
           }
+        } else if (sw.state === 'free') {
+          sw.phase = (sw.phase || 0) + dt * (sw.env === 'land' ? 0.8 : 1.2)
+          sw.gooseSpeed = 0
         }
-        const dip = 0.204 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.46 + i * 1.9), 4)
-        for (let j = 0; j < 10; j++) {
-          const k = j / 9
-          part(
-            0,
-            0.65 + j * 0.117 + bob - dip * k,
-            0.575 + 0.213 * sin(k * 6) + 0.247 * k + dip * k,
-            0.234 - 0.063 * k,
-            0.244,
-            0.25,
-            0x16283b,
-            oval,
-          )
+        if (sw.state === 'ridden') continue
+        if (sw.state === 'wild') {
+          const dir = sw.a
+          for (let j = 1; j <= 2; j++)
+            ringlet(
+              sw.x - j * sin(dir),
+              sw.z - j * cos(dir),
+              0.65 + j * 0.37 + 0.09 * sin(3 * t + i),
+              0xade4ed,
+              0.64,
+            )
         }
-        const head = 1.737 + bob - dip
-        part(0, head, 0.858 + dip, 0.348, 0.329, 0.462, 0x162430, fine ? down : oval)
-        part(0, head - 0.043, 1.161 + dip, 0.208, 0.135, 0.344, 0xf45841, oval, 0.12)
-        if (fine) {
-          part(0, head - 0.062, 1.248 + dip, 0.171, 0.116, 0.05, 0xffd9ab)
-          for (let s of [-1, 1])
-            part(s * 0.152, head + 0.034, 0.939 + dip, 0.047, 0.046, 0.045, 0xf5b868, oval)
-        }
+        origin(sw.x, sw.z, sw.a)
+        sw.wheelie = 0
+        sw.gooseMoving = sw.state === 'wild'
+        const fine = near(sw.x, sw.z, 54) && ptr / 3 < cap - 6100
+        close.goose(sw, sw.phase || 0, fine)
       }
     // 不同楼层按不同时间点亮。
     if (light > 0.09)
@@ -486,5 +851,7 @@ export function campusLife(scene, land, software) {
   }
   tick.crowd = crowd
   tick.visible = visible
+  tick.parked = parkedInstances
+  tick.swans = swans
   return tick
 }

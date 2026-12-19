@@ -42,6 +42,7 @@ const moves = {
     push: 0.79,
   },
   slide: { label: '滑铲', damage: 28, push: 0.68 },
+  bike: { label: '撞倒', damage: 28, push: 0.68 },
   hurt: { label: '受击', duration: 0.34 },
   stagger: { label: '受击', duration: 0.46 },
   fall: { label: '倒地', duration: 1.68 },
@@ -196,11 +197,10 @@ export function combat({
   }
   function select(p, yaw) {
     reset()
-    if (p.kind === 2) return
     self = actor(p)
     view.player = p
     currentYaw = yaw
-    ui.enable(true)
+    if (p.kind !== 2) ui.enable(true)
   }
   function engage(p) {
     if (foes.has(p)) return foes.get(p)
@@ -364,14 +364,17 @@ export function combat({
       move = moves[kind]
     const isPlayer = victim === self
     const sliding = kind === 'slide'
+    const ramming = kind === 'bike'
+    const knocking = sliding || ramming
     const dodge = victim.name === 'dodge' && victim.age < 0.37
+    if (isPlayer && q.kind === 2) return
     if (dodge || victim.grace > 0 || q.slide?.mix > 0.65 || q.airborne) {
       ui.impact(q, 'dodge', 0, 0)
       return
     }
     const guarding =
       victim.name === 'guard' &&
-      !sliding &&
+      !knocking &&
       (!isPlayer || !firstPerson() || canFace(p)) &&
       cos(angle(q, p) - q.a) > 0.08
     if (guarding) {
@@ -427,15 +430,15 @@ export function combat({
       victim.next = min(victim.next, sliding ? 0.25 : 0.36)
     }
     // 每次滑铲对每个目标只掷一次，不随帧率变化。
-    const launched = sliding && Math.random() < launchChance
+    const launched = knocking && Math.random() < launchChance
     const offBalance = attacker.riposte && !isPlayer && (kind === 'hook' || kind === 'kick')
     const motion =
-      sliding || offBalance ? 'fall' : q.hp <= 0 ? 'down' : move.damage > 16 ? 'stagger' : 'hurt'
+      knocking || offBalance ? 'fall' : q.hp <= 0 ? 'down' : move.damage > 16 ? 'stagger' : 'hurt'
     start(victim, motion)
-    if (sliding) {
+    if (knocking) {
       // 接触时向滑行轨迹的侧面卸力，避免滑过时两人的身体重叠。
       const lateral = (q.x - p.x) * cos(p.a) - (q.z - p.z) * sin(p.a)
-      const sign = abs(lateral) < 0.07 ? p.slide.lead : Math.sign(lateral)
+      const sign = abs(lateral) < 0.07 ? (p.slide?.lead ?? 1) : Math.sign(lateral)
       const away = p.a + sign * 1.04
       victim.vx = sin(away) * 11.4
       victim.vz = cos(away) * 11.4
@@ -444,7 +447,8 @@ export function combat({
         victim.launch = { x: sin(away) * 5.65, z: cos(away) * 5.65, side: sign, landed: false }
         victim.vx = victim.vz = 0
       }
-      say(launched ? '铲飞！' : '滑铲击倒', launched ? 1.08 : 0.76)
+      if (launched) say(ramming ? '撞飞！' : '铲飞！', 1.08)
+      else say(ramming ? '骑车撞倒' : '滑铲击倒', 0.76)
     }
     if (!q.hp) {
       view.warning = ''
@@ -461,7 +465,7 @@ export function combat({
       damage,
       view.combo,
     )
-    feedback.pulse(launched ? 'launch' : kind, isPlayer ? -1 : 1)
+    feedback.pulse(launched ? 'launch' : ramming ? 'slide' : kind, isPlayer ? -1 : 1)
   }
   function impact(f) {
     const p = f.p,
@@ -694,6 +698,27 @@ export function combat({
       hit(self, engage(q), 'slide')
     }
   }
+  function bikeHits(p, oldX, oldZ, dt) {
+    const dx = p.x - oldX,
+      dz = p.z - oldZ,
+      dist = hypot(dx, dz)
+    if (dist < dt * 2.4) return
+    const fx = sin(p.a),
+      fz = cos(p.a)
+    // 只撞向行进方向；车把到前轮前方留出一段接触范围。
+    if (dx * fx + dz * fz <= 0) return
+    for (const q of students) {
+      if (!eligible(q)) continue
+      const px = q.x - oldX,
+        pz = q.z - oldZ,
+        ahead = px * fx + pz * fz,
+        across = px * fz - pz * fx
+      if (ahead < -0.15 || ahead > dist + 1.45 || abs(across) > 0.62) continue
+      if (abs((p.y || 0) - (q.y || 0)) > 0.72 || !clearLine(p, q)) continue
+      focus()
+      hit(self, engage(q), 'bike')
+    }
+  }
   function update(dt, oldX, oldZ) {
     if (!self || dt <= 0) return
     const p = player()
@@ -703,7 +728,8 @@ export function combat({
     if (toast <= 0) view.message = ''
     chainTime -= dt
     if (chainTime <= 0) view.combo = 0
-    if (p.slide) {
+    if (p.kind === 2) bikeHits(p, oldX, oldZ, dt)
+    else if (p.slide) {
       pending = ''
       block = false
       if (idle(self)) start(self, '')

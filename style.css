@@ -5,6 +5,10 @@
   -webkit-user-select: none;
   user-select: none;
 }
+html.cursorHidden,
+html.cursorHidden * {
+  cursor: none !important;
+}
 :root {
   --blue: #1675f6;
   --ink: #133559;
@@ -2598,4 +2602,564 @@ p {
     transform:translateX(-50%);
     top:calc(var(--top) + 110px);
   }
+}
+/* 骑行模式：和跑速同款的车速滑杆 */
+#bikeDock {
+  position: absolute;
+  right: calc(var(--right) + 92px);
+  bottom: var(--bottom);
+  width: var(--pace-width);
+  height: 88px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: repeat(2, 1fr);
+  column-gap: 8px;
+  padding: 0 8px 0 15px;
+  border: 1px solid #ffffffc2;
+  border-radius: 21px;
+  color: #143c64;
+  font-size: 13px;
+  font-weight: 650;
+  background: #f8fcfff2;
+  box-shadow: var(--shadow);
+  cursor: default;
+}
+#bikeModeTip {
+  position: absolute;
+  right: 0;
+  top: -36px;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 15px;
+  color: #eaf8ff;
+  background: linear-gradient(135deg, #102a45e8, #1a4b68e8);
+  box-shadow: 0 5px 17px #08243b40;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#bikeModeTip[data-mode='jump'] {
+  color: #fff7d6;
+  background: linear-gradient(135deg, #1a3a66f0, #2865a6f0);
+  box-shadow:
+    0 5px 18px #0b3c8460,
+    inset 0 0 0 1px #fff3b847;
+}
+#bikeDock output {
+  text-align: right;
+  color: #095fcf;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#onFoot #bikeDock :is(#resetBikeSpeed, #resetBikeJump) {
+  min-height: 28px;
+  width: 28px;
+  padding: 0;
+  border: none;
+  color: #2967b4;
+  background: #e0edff;
+  box-shadow: none;
+}
+#resetBikeSpeed svg,
+#resetBikeJump svg {
+  width: 16px;
+  height: 16px;
+}
+#bikeSpeed,
+#bikeJump {
+  --pace-track: linear-gradient(to right, var(--blue) var(--filled), #c6d8ed var(--filled));
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+}
+#bikeSpeed::-webkit-slider-runnable-track,
+#bikeJump::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--pace-track);
+}
+#bikeSpeed::-moz-range-track,
+#bikeJump::-moz-range-track {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--pace-track);
+}
+#bikeSpeed::-webkit-slider-thumb,
+#bikeJump::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -6px;
+  width: 18px;
+  height: 18px;
+  background: var(--blue);
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #09326666;
+}
+#bikeSpeed::-moz-range-thumb,
+#bikeJump::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: var(--blue);
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #09326666;
+}
+#bikeSpeed:focus-visible,
+#bikeJump:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+@media (pointer: fine) and (min-width: 801px) and (max-width: 1280px) and (min-height: 551px) {
+  #walkUI:has(#bikeDock:not([hidden])) :is(#walkHint, #fightHint) {
+    left: calc((100% - var(--pace-width) - 92px) / 2);
+  }
+}
+@media (pointer: fine) and (max-width: 1024px) {
+  #bikeDock {
+    padding: 0 6px 0 10px;
+    column-gap: 4px;
+  }
+}
+@media (pointer: coarse), (max-width: 800px), (max-height: 550px) {
+  #bikeDock {
+    bottom: var(--bottom);
+    right: var(--right);
+    width: clamp(140px, calc(46vw - var(--right)), 210px);
+    height: 78px;
+    padding: 0 9px 0 11px;
+    font-size: 12px;
+    column-gap: 3px;
+    border-radius: 17px;
+  }
+  #onFoot #bikeDock :is(#resetBikeSpeed, #resetBikeJump) {
+    width: 24px;
+    min-height: 24px;
+  }
+}
+@media (max-width: 675px) and (min-height: 551px) {
+  #walkUI:has(#bikeDock:not([hidden])) #walkHint {
+    bottom: calc(var(--bottom) + 96px);
+    left: var(--left);
+    transform: none;
+    width: min(37vw, 176px);
+    padding: 6px 7px;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+  }
+}
+/* 游泳：水里用「泳姿」按钮切姿势，隐藏陆地的跑跳/动作/车速面板。 */
+#onFoot.swimming #paceDock,
+#onFoot.swimming #bikeDock,
+#onFoot.swimming #actionDock,
+#onFoot.swimming #jumpKey {
+  display: none !important;
+}
+#onFoot.swimming #run {
+  min-width: 92px;
+}
+/* 镜头真正沉到水面以下才加，不遮挡水上动作的观察。 */
+#onFoot.underwater::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 28%, #68d9de18 0%, #0c789257 45%, #042e46c4 100%),
+    linear-gradient(180deg, #1bafc029 0%, transparent 35%, transparent 70%, #031f35a6 100%);
+  box-shadow: inset 0 0 160px #021528a6;
+}
+/* M 地图：地图与目的地旁边并排一张按键速查卡。 */
+.panel:has(#map:not([hidden])) {
+  width: min(100%, 952px);
+}
+#map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-areas: 'areas areas' 'body keys' 'foot keys';
+  column-gap: 18px;
+  align-items: start;
+}
+#map > #areas {
+  grid-area: areas;
+}
+#map > .mapbody {
+  grid-area: body;
+  min-width: 0;
+}
+#map > .footnote {
+  grid-area: foot;
+}
+#mapKeys {
+  grid-area: keys;
+  align-self: start;
+  min-width: 0;
+  padding: 13px 13px 11px;
+  border: 1px solid #d3e5f2;
+  border-radius: 16px;
+  color: #375773;
+  background: linear-gradient(180deg, #f1f8fe 0%, #f8fcff 100%);
+}
+#mapKeys .keysHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+#mapKeys .keysHead b {
+  color: #123c62;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+#mapKeys .odmHow {
+  margin: 0 0 5px;
+  padding: 6px 9px;
+  border: 1px solid #c9e3f5;
+  border-radius: 10px;
+  color: #315a7c;
+  background: #e8f5ffa6;
+  font-size: 11px;
+  line-height: 1.5;
+}
+#mapKeys .odmHow b {
+  display: block;
+  margin-bottom: 2px;
+  color: #195d9f;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+#mapKeys .odmHow p {
+  margin: 0;
+}
+#mapKeys .odmHow kbd {
+  height: 17px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 15px;
+  vertical-align: 1px;
+}
+#mapKeys .keysHead > span {
+  color: #718da5;
+  font-size: 10px;
+  white-space: nowrap;
+}
+#mapKeys kbd {
+  display: inline-block;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 5px;
+  border: 1px solid #c0d7e8;
+  border-bottom: 2px solid #a4bfd4;
+  border-radius: 5px;
+  color: #154463;
+  background: #fff;
+  font: 700 10.5px/17px ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+  text-align: center;
+  white-space: nowrap;
+}
+#mapKeys .keysHead kbd {
+  height: 17px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 15px;
+}
+#mapKeys .keysCols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 11px;
+}
+#mapKeys .keysCol {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+#mapKeys section {
+  min-width: 0;
+}
+#mapKeys h4 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 4px;
+  color: #1c69bd;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 18px;
+  letter-spacing: 0.02em;
+}
+#mapKeys h4::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #348fdb;
+}
+#mapKeys .walk h4 {
+  color: #187b65;
+}
+#mapKeys .walk h4::before {
+  background: #2aaa8c;
+}
+#mapKeys .bike h4 {
+  color: #b35b14;
+}
+#mapKeys .bike h4::before {
+  background: #f08a33;
+}
+#mapKeys .swim h4 {
+  color: #116e8c;
+}
+#mapKeys .swim h4::before {
+  background: #26a8c2;
+}
+#mapKeys .odm h4 {
+  color: #6548c2;
+}
+#mapKeys .odm h4::before {
+  background: #9274e3;
+}
+#mapKeys ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#mapKeys li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  column-gap: 5px;
+  margin: 0;
+  color: #3c5d79;
+  font-size: 11px;
+  line-height: 1.52;
+}
+#mapKeys .kk {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 19px;
+}
+#mapKeys .keysGlobal {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 5px;
+  margin: 10px 0 0;
+  padding-top: 7px;
+  border-top: 1px solid #d5e6f3;
+  color: #57758e;
+  font-size: 10.5px;
+  line-height: 19px;
+}
+#mapKeys .keysGlobal kbd {
+  height: 18px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 16px;
+}
+#mapKeys .keysGlobal span {
+  margin-left: auto;
+  white-space: nowrap;
+}
+@media (max-width: 860px) {
+  .panel:has(#map:not([hidden])) {
+    width: min(100%, 600px);
+  }
+  #map {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'areas' 'body' 'keys' 'foot';
+    column-gap: 0;
+  }
+  #map > #mapKeys {
+    margin-top: 12px;
+  }
+}
+
+/* 立体机动装置：装备状态卡、锁敌准星和收束时的风线。 */
+#odmStatus {
+  position: absolute;
+  left: 50%;
+  top: var(--top);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px 8px 9px;
+  max-width: min(310px, calc(100vw - 32px));
+  border: 1px solid #80d9ff55;
+  border-radius: 17px;
+  color: #e5f8ff;
+  background: linear-gradient(135deg, #0b2338eb 0%, #164461eb 100%);
+  box-shadow: 0 8px 28px #04132666, inset 0 1px 0 #d1f6ff24;
+  pointer-events: none;
+  text-shadow: 0 1px 2px #061c31;
+}
+#odmStatus .odmMark {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 32% 22%, #75e6ff 0%, #147d9c 47%, #0b3048 100%);
+  box-shadow: inset 0 0 0 1px #d7f8ff70, 0 0 18px #31c7ff44;
+}
+#odmStatus .odmMark::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  border: 2px solid #f1fcff;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: inset 0 0 0 2px #0f4c68;
+}
+#odmStatus .odmMark::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 29px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0 14%, #f1fcff 14% 86%, transparent 86% 100%);
+  transform: translate(-50%, -50%) rotate(-34deg);
+  box-shadow: 0 0 5px #9aeaff;
+}
+#odmStatus b {
+  display: block;
+  color: #f1fbff;
+  font-size: 12px;
+  line-height: 1.15;
+  letter-spacing: 0.09em;
+}
+#odmStatus small {
+  display: block;
+  margin-top: 3px;
+  color: #a8e7fb;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#odmStatus[data-phase='hooked'] small {
+  color: #ffe2a0;
+}
+#odmStatus[data-phase='reel'] small,
+#odmStatus[data-phase='reelTarget'] small {
+  color: #fff5cf;
+}
+#odmReticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 42px;
+  height: 42px;
+  border: 1px solid #d5f6ffb8;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #0b304c66, 0 0 16px #52e0ff3b;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s,
+    transform 0.12s,
+    opacity 0.12s;
+}
+#odmReticle::before,
+#odmReticle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: #def9ffcc;
+  box-shadow: 0 0 4px #59e5ff;
+  transform: translate(-50%, -50%);
+}
+#odmReticle::before {
+  width: 1px;
+  height: 56px;
+  opacity: 0.58;
+}
+#odmReticle::after {
+  width: 56px;
+  height: 1px;
+  opacity: 0.58;
+}
+#odmReticle i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 7px #66efff;
+}
+#odmReticle[data-lock='person'],
+#odmReticle[data-lock='bike'],
+#odmReticle[data-lock='locked'] {
+  border-color: #ffda80;
+  box-shadow: 0 0 0 1px #5a3b0e66, 0 0 21px #ffcd575c;
+  transform: translate(-50%, -50%) scale(1.12);
+}
+#odmReticle[data-lock='person']::before,
+#odmReticle[data-lock='person']::after,
+#odmReticle[data-lock='bike']::before,
+#odmReticle[data-lock='bike']::after,
+#odmReticle[data-lock='locked']::before,
+#odmReticle[data-lock='locked']::after {
+  background: #ffe8b0;
+  box-shadow: 0 0 5px #ffc84d;
+}
+#onFoot.odmBoosting #odmReticle {
+  opacity: 0.45;
+  transform: translate(-50%, -50%) scale(1.45);
+}
+#onFoot.odmBoosting::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 4deg,
+    #dff9ff1a 4deg 4.5deg,
+    transparent 4.5deg 11deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 0 24%, #000 88%);
+  mask-image: radial-gradient(ellipse at center, transparent 0 24%, #000 88%);
+  animation: odm-wind 0.3s linear infinite;
+}
+@keyframes odm-wind {
+  to {
+    transform: rotate(4deg) scale(1.04);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #onFoot.odmBoosting::before {
+    animation: none;
+  }
+}
+#onFoot.odm #fightHint {
+  display: none !important;
 }
