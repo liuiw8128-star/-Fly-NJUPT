@@ -1,7 +1,16 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><meta name="theme-color" content="#67bef6">
-<title>飞越南邮 · 仙林校区</title><link rel="stylesheet" href="style.css"></head>
+<title>飞越南邮 · 仙林校区</title>
+<script>
+// 加载校园前就接管网页右键。保留事件传播，让游戏继续接收环视、格挡和钩索输入。
+for (const type of ['contextmenu', 'pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mouseup', 'auxclick']) {
+  window.addEventListener(type, (e) => {
+    if (e.type === 'contextmenu' || e.button === 2 || (e.buttons & 2)) e.preventDefault()
+  }, { capture: true, passive: false })
+}
+</script>
+<link rel="stylesheet" href="style.css"></head>
 <body>
 <!-- Student motion data adapted from Quaternius Universal Animation Library and Kay Lousberg KayKit Adventurers 1.0 (CC0 1.0). -->
 <div id="world"></div><canvas id="flurries" aria-hidden="true"></canvas><canvas id="slipstream" aria-hidden="true"></canvas>
@@ -153,7 +162,7 @@
    <div class="tuning"><h3>飞行模式</h3><div id="modes" role="group" aria-label="飞行模式"></div>
    <p id="modeHint"></p></div>
    <details><summary>画面质量与操作说明</summary><div class="tuning visual"><h3>画面质量</h3><div id="graphics" role="group" aria-label="画面质量"></div><p id="visualTips"></p></div>
-   <div class="tips desk"><p>W / S 升降　 A / D 转向　 Shift 加速</p><p>Q / E 侧翻　 X 回旋　 N 氮气冲刺　 P 初雪</p><p>按住鼠标右键环视，按 1 / 2 / 3 切换模式。</p><p>空格悬停或前进　 C 切换视角　 H 隐藏界面　 M 校园地图</p></div>
+   <div class="tips desk"><p>W / S 升降　 A / D 转向　 Shift 加速</p><p>Q / E 侧翻　 X 回旋　 N 氮气冲刺　 P 初雪</p><p>按住右键或 Z 移动鼠标环视，按 1 / 2 / 3 切换模式。</p><p>空格悬停或前进　 C 切换视角　 H 隐藏界面　 M 校园地图</p></div>
    <div class="tips mobile">左手摇杆控制方向，右侧拖动环视。长按双箭头加速，双击侧翻，上推摇杆时双击回旋。下推加速俯冲。低飞和穿楼可攒能量，满 50% 点闪电冲刺。</div>
    </details><div class="switches"><button id="overview" title="校园地图与传送 M"><i data-icon="map"></i>校园地图</button><button id="reset"><i data-icon="reset"></i>回到南门</button></div>
    <a class="offline" href="njupt-flight.html" download="飞越南邮-离线版.html">下载离线版</a>
@@ -166,7 +175,7 @@
   <div class="odmHow">
    <b>立体机动装置 · 用法</b>
    <p><kbd>R</kbd> 装备 → 准星瞄准 → <kbd>右键</kbd> 发双索 → 再按 <kbd>右键</kbd> 收束飞过去 / 拉人拉车。</p>
-   <p>准星变金色＝可钩目标；钩空会自动收索。</p>
+   <p>金色准星可钩，钩空自动收索。<kbd>Z</kbd> 可代替右键环视、格挡或发射钩索。</p>
   </div>
   <div class="keysCols">
    <div class="keysCol">
@@ -182,6 +191,7 @@
       <li><span class="kk"><kbd>N</kbd></span><span>氮气冲刺</span></li>
       <li><span class="kk"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>切换飞行模式</span></li>
       <li><span class="kk"><kbd>C</kbd></span><span>切换镜头</span></li>
+      <li><span class="kk"><kbd>右键</kbd><kbd>Z</kbd></span><span>按住并移动鼠标环视</span></li>
       <li><span class="kk"><kbd>H</kbd></span><span>隐藏 / 显示界面</span></li>
       <li><span class="kk"><kbd>R</kbd></span><span>回到南门</span></li>
       <li><span class="kk"><kbd>Esc</kbd></span><span>暂停 / 设置</span></li>
@@ -191,8 +201,8 @@
      <h4>立体机动</h4>
      <ul>
       <li><span class="kk"><kbd>R</kbd></span><span>装备 / 卸下立体机动装置</span></li>
-      <li><span class="kk"><kbd>右键</kbd></span><span>发射双索 / 再按收束</span></li>
-      <li><span class="kk"><kbd>右键</kbd></span><span>钩住人 / 车 → 拉回来</span></li>
+      <li><span class="kk"><kbd>右键</kbd><kbd>Z</kbd></span><span>发射双索 / 再按收束</span></li>
+      <li><span class="kk"><kbd>右键</kbd><kbd>Z</kbd></span><span>钩住人 / 车 → 拉回来</span></li>
       <li><span class="kk"><kbd>C</kbd></span><span>切换第一 / 第三人称</span></li>
      </ul>
     </section>
@@ -233,7 +243,7 @@
       <li><span class="kk"><kbd>E</kbd></span><span>踢击</span></li>
       <li><span class="kk"><kbd>Q</kbd></span><span>侧闪</span></li>
       <li><span class="kk"><kbd>左键</kbd></span><span>出拳</span></li>
-      <li><span class="kk"><kbd>右键</kbd></span><span>按住格挡</span></li>
+      <li><span class="kk"><kbd>右键</kbd><kbd>Z</kbd></span><span>按住格挡</span></li>
       <li><span class="kk"><kbd>F</kbd></span><span>靠近路边青桔：骑走</span></li>
       <li><span class="kk"><kbd>C</kbd></span><span>切换第一 / 第三人称</span></li>
       <li><span class="kk"><kbd>L</kbd></span><span>隐藏鼠标 · 再按 L 显示</span></li>

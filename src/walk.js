@@ -206,10 +206,6 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   }
   // 鼠标默认自由转头。L 隐藏光标并锁定指针；这个显示状态是独立的，Esc/失焦/打开面板都不
   // 会把鼠标还出来，必须再按一次 L。pointer lock 失败或被浏览器释放时 CSS 的 cursor:none 仍保持。
-  document.addEventListener('mousemove', (e) => {
-    if (document.pointerLockElement === layer && state === 'walk' && !menu.open && !e.altKey)
-      rotate(e.movementX, e.movementY)
-  })
   function toggleLock() {
     cursorHidden = !cursorHidden
     document.documentElement.classList.toggle('cursorHidden', cursorHidden)
@@ -231,7 +227,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       armLookRelock(1500)
     }
     if (document.pointerLockElement !== layer && mouseGuard !== null) {
-      fight.input('guard', false)
+      if (!keyGuard) fight.input('guard', false)
       mouseGuard = null
     }
   })
@@ -256,7 +252,13 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   let startAngle = 0,
     facing = 0
   let mouseGuard = null,
+    keyGuard = false,
     dragDistance = 0
+  window.addEventListener('keyup', (e) => {
+    if (e.code !== 'KeyZ' || !keyGuard) return
+    keyGuard = false
+    if (mouseGuard === null) fight.input('guard', false)
+  })
 
   function toggleRun() {
     if (state !== 'walk' || !person) return
@@ -455,6 +457,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   function release() {
     unlock()
     pan = touch = mouseGuard = null
+    keyGuard = false
     fight.clearInput()
     x = y = 0
     keys.clear()
@@ -633,7 +636,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     first = false
     pendingYaw = pendingPitch = 0
     elapsed = 0
-    normalHint = '立体机动已装备 · 右键 发射钩索'
+    normalHint = '立体机动已装备 · 右键或 Z 发射钩索'
     camera.reset()
     updateButtons()
   }
@@ -855,8 +858,9 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     layer.setPointerCapture(pan)
   }
   layer.onpointermove = (e) => {
-    if (state !== 'walk' || menu.open || document.pointerLockElement === layer) return
+    if (state !== 'walk' || menu.open) return
     if (e.pointerType === 'mouse') {
+      // 指针锁定时事件也会发给 layer，右键按下后无需依赖兼容鼠标事件。
       if (e.target === layer && !e.altKey) rotate(e.movementX, e.movementY)
       return
     }
@@ -874,7 +878,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       (e) => {
         if (mouseGuard === e.pointerId) {
           mouseGuard = null
-          fight.input('guard', false)
+          if (!keyGuard) fight.input('guard', false)
         }
         if (pan !== e.pointerId) return
         pan = null
@@ -992,6 +996,16 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       return
     }
     if (state !== 'walk') return
+    if (k === 'KeyZ' && person.kind !== 2 && !person.swimming && !menu.open) {
+      e.preventDefault()
+      if (e.repeat) return
+      if (person.odm?.equipped) fireOdm()
+      else {
+        keyGuard = true
+        fight.input('guard', true)
+      }
+      return
+    }
     if (k === 'Digit1' && person.kind === 2) {
       e.preventDefault()
       if (!e.repeat) toggleBikeJumpMode()

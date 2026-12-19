@@ -985,6 +985,12 @@ let pointerId = null,
   cx = 0,
   cy = 0
 function moving(e) {
+  // Edge 等浏览器可在网页收到事件之前处理右键手势。按住 Z 只需移动鼠标。
+  if (keys.has('KeyZ') && orbitId === null && pointerId === null && e.pointerType === 'mouse') {
+    aimX = clamp(aimX - (e.movementX * tau) / innerWidth, -pi, pi)
+    aimY = clamp(aimY + (e.movementY * 2.55) / innerHeight, -0.81, 1.05)
+    return
+  }
   if (e.pointerId === orbitId) {
     aimX = clamp(((orbitX - e.clientX) * tau) / innerWidth, -pi, pi)
     aimY = clamp(((e.clientY - orbitY) * 2.55) / innerHeight, -0.81, 1.05)
@@ -1063,7 +1069,6 @@ $('boost').onpointercancel =
       fast = false
       $('boost').style.background = ''
     }
-window.oncontextmenu = (e) => e.preventDefault()
 const controls = [
   'KeyW',
   'KeyA',
@@ -1145,6 +1150,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return
   if (k === 'KeyP') $('snow').onclick()
   if (active) {
+    if (k === 'KeyZ') keys.add(k)
     if (k === 'KeyN') fire()
     if (k === 'KeyQ' || k === 'KeyE') stunt(k === 'KeyQ' ? -1 : 1)
     if (k === 'KeyX') stunt(0, true)
@@ -1163,6 +1169,7 @@ addEventListener('keydown', (e) => {
   }
 })
 addEventListener('keyup', (e) => {
+  if (e.code === 'KeyZ' && orbitId === null) aimX = aimY = 0
   keys.delete(e.code)
 })
 addEventListener('blur', () => {
@@ -1396,7 +1403,7 @@ function follow(dt) {
     (!active && cam.aspect > 1 ? clamp(120 / innerHeight - 0.12, 0, 0.15) : 0) -
     0.295 * previewTilt -
     1.029 * courtTilt
-  const orbitRate = orbitId === null ? 5.8 : 18
+  const orbitRate = orbitId !== null || keys.has('KeyZ') ? 18 : 5.8
   azimuth = smooth(azimuth, aimX, orbitRate, dt)
   polar = smooth(polar, aimY, orbitRate, dt)
   let ang = rigYaw + azimuth

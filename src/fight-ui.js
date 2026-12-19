@@ -38,7 +38,7 @@ export function fightUI(onInput, reduced) {
       <div id="fightMessage" role="status" hidden></div>
     </div>
     <div id="fightHint" class="desk">靠近并面向对手
-      <span><kbd>左键</kbd>出拳</span><span><kbd>右键</kbd>格挡</span>
+      <span><kbd>左键</kbd>出拳</span><span><kbd>右键</kbd> 或 <kbd>Z</kbd> 格挡</span>
       <span><kbd>Q</kbd>闪避</span><span><kbd>E</kbd>踢击</span>
     </div>
     <div id="fightPad" class="mobile" role="group" aria-label="对战">

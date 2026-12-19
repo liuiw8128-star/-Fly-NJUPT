@@ -75,7 +75,10 @@ sealed class GameWindow : Form {
             if (!System.Linq.Enumerable.SequenceEqual(data,File.ReadAllBytes(loader)))
                 throw new InvalidDataException("WebView2 加载器校验失败。");
             CoreWebView2Environment.SetLoaderDllFolderPath(path);
-            var env = await CoreWebView2Environment.CreateAsync(null,Path.Combine(home,"Profile"));
+            // 只作用于游戏的 WebView2 环境，保留用户在日常 Edge 窗口中的鼠标手势。
+            var options = new CoreWebView2EnvironmentOptions();
+            options.AdditionalBrowserArguments = "--disable-features=msEdgeMouseGestureSupported,msEdgeMouseGestureDefaultEnabled --enable-features=kEdgeMouseGestureDisabledInCN";
+            var env = await CoreWebView2Environment.CreateAsync(null,Path.Combine(home,"Profile"),options);
             if (IsDisposed) return;
             await view.EnsureCoreWebView2Async(env);
             if (IsDisposed) return;
@@ -126,8 +129,18 @@ sealed class GameWindow : Form {
         }
         File.AppendAllText(log,"Game: "+await web.ExecuteScriptAsync("document.title+' · '+document.getElementById('load').hidden")+"\r\n");
         File.AppendAllText(log, "Browser accelerators: "+web.Settings.AreBrowserAcceleratorKeysEnabled+"\r\n");
+        File.AppendAllText(log, "Context menus: "+web.Settings.AreDefaultContextMenusEnabled+"\r\n");
+        File.AppendAllText(log, "Runtime: "+web.Environment.BrowserVersionString+"\r\n");
         await web.ExecuteScriptAsync("document.getElementById('people').click(); document.querySelector('#routes button').click(); window.rec=[]; window.addEventListener('keydown',e=>rec.push([e.code,e.ctrlKey,e.defaultPrevented]))");
         await Task.Delay(360);
+        await web.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent","{\"type\":\"mousePressed\",\"button\":\"right\",\"buttons\":2,\"x\":380,\"y\":312,\"clickCount\":1}");
+        await Task.Delay(190);
+        File.AppendAllText(log,"Guard: "+await web.ExecuteScriptAsync("document.getElementById('action').textContent")+"\r\n");
+        for (int i = 1; i <= 8; i++)
+            await web.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent","{\"type\":\"mouseMoved\",\"button\":\"right\",\"buttons\":2,\"x\":"+(380+32*i)+",\"y\":312}");
+        await web.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent","{\"type\":\"mouseReleased\",\"button\":\"right\",\"buttons\":0,\"x\":636,\"y\":312,\"clickCount\":1}");
+        await Task.Delay(250);
+        File.AppendAllText(log,"After right drag: "+await web.ExecuteScriptAsync("[location.href,document.getElementById('action').textContent]")+"\r\n");
         await web.ExecuteScriptAsync("window.qaJump=()=>{window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',key:' ',cancelable:true})); window.dispatchEvent(new KeyboardEvent('keyup',{code:'Space',key:' '}))};qaJump()");
         await Task.Delay(540);
         File.AppendAllText(log,"Jump first: "+await web.ExecuteScriptAsync("document.getElementById('action').textContent")+"\r\n");
@@ -177,10 +190,6 @@ sealed class GameWindow : Form {
         await Task.Delay(350);
         File.AppendAllText(log,"Kick: "+await web.ExecuteScriptAsync("document.getElementById('action').textContent")+"\r\n");
         await Task.Delay(630);
-        await web.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent","{\"type\":\"mousePressed\",\"button\":\"right\",\"buttons\":2,\"x\":380,\"y\":312,\"clickCount\":1}");
-        await Task.Delay(190);
-        File.AppendAllText(log,"Guard: "+await web.ExecuteScriptAsync("document.getElementById('action').textContent")+"\r\n");
-        await web.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent","{\"type\":\"mouseReleased\",\"button\":\"right\",\"buttons\":0,\"x\":380,\"y\":312,\"clickCount\":1}");
 
         File.AppendAllText(log,"HUD: "+await web.ExecuteScriptAsync("[!!document.getElementById('fightMeters'),document.getElementById('runSpeed').min,document.getElementById('runSpeed').max,document.getElementById('runSpeed').defaultValue]")+"\r\n");
         await web.ExecuteScriptAsync("document.getElementById('swap').click();document.querySelector('#routes button').click()");

@@ -52,9 +52,14 @@ function setup(water = () => false) {
   motion.jump(p,2)
   for(let i=0;i<20;i++){motion.advance(p,0.08,0);tick(p,1)}
   assert(p.x>481)
+  const entryX = p.x
   tick(p,180)
-  assert.equal(p.x,480)
-  assert.equal(p.y,0)
+  // Walking and cycling handle waterHit themselves. Landing must not teleport to shore.
+  assert.equal(p.x,entryX)
+  assert.equal(p.waterHit,true)
+  assert.equal(p.airborne,false)
+  assert.equal(p.vy,0)
+  assert.ok(p.y>=0 && p.y<0.1)
 }
 {
   const {motion,surfaces,spawn} = setup()
@@ -78,4 +83,4 @@ function setup(water = () => false) {
   assert(!washedOut({}))
   delete globalThis.document
 }
-console.log('PASS · double jump, ceiling, roof, water return, dorm walls, snow exposure')
+console.log('PASS · double jump, ceiling, roof, water entry, dorm walls, snow exposure')
