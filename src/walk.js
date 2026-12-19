@@ -61,7 +61,9 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     pendingPitch = 0,
     dirty = false,
     elapsed = 0,
-    cursorHidden = false
+    cursorHidden = false,
+    lookRelockTimer = 0,
+    lookSuspended = false
   const WHEELIE_ANGLE = 0.52
   let wheelie = 0,
     wheelieVel = 0
@@ -139,6 +141,49 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   function unlock() {
     if (document.pointerLockElement === layer) document.exitPointerLock()
   }
+  function armLookRelock(delay = 1500) {
+    if (lookRelockTimer) clearTimeout(lookRelockTimer)
+    lookRelockTimer = setTimeout(() => {
+      lookRelockTimer = 0
+      tryLookLock()
+    }, delay)
+  }
+  // 浏览器按 Esc 会释放 Pointer Lock，但鼠标仍保持 cursor:none。冷却约 1.5 秒后自动重锁，
+  // 让隐藏状态下的水平环视依旧可以无限转圈；期间任意按键/点击也能立刻重锁。
+  function tryLookLock() {
+    if (
+      !cursorHidden ||
+      lookSuspended ||
+      state !== 'walk' ||
+      menu.open ||
+      document.pointerLockElement === layer ||
+      !layer.requestPointerLock
+    )
+      return false
+    try {
+      const request = layer.requestPointerLock()
+      request?.catch?.(() => {
+        if (cursorHidden && !lookSuspended && state === 'walk' && !menu.open) armLookRelock(1500)
+      })
+      return true
+    } catch {
+      if (cursorHidden && !lookSuspended && state === 'walk' && !menu.open) armLookRelock(1500)
+      return false
+    }
+  }
+  function ensureLookLock() {
+    if (lookRelockTimer || document.pointerLockElement === layer) return
+    tryLookLock()
+  }
+  function suspendLookLock() {
+    lookSuspended = true
+    if (lookRelockTimer) clearTimeout(lookRelockTimer)
+    lookRelockTimer = 0
+  }
+  function resumeLookLock() {
+    lookSuspended = false
+    ensureLookLock()
+  }
   function rotate(dx, dy, touchLook = false) {
     if (!Number.isFinite(dx + dy)) return
     // 按鼠标位移而非帧数转动。触屏保留单指划过屏幕时的转角。
@@ -169,21 +214,32 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     cursorHidden = !cursorHidden
     document.documentElement.classList.toggle('cursorHidden', cursorHidden)
     if (!cursorHidden) {
+      if (lookRelockTimer) clearTimeout(lookRelockTimer)
+      lookRelockTimer = 0
       unlock()
       return cursorHidden
     }
-    if (state === 'walk' && !menu.open && layer.requestPointerLock)
-      try {
-        layer.requestPointerLock()?.catch(() => {})
-      } catch {}
+    if (!lookRelockTimer) tryLookLock()
     return cursorHidden
   }
 
   document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === layer) {
+      if (lookRelockTimer) clearTimeout(lookRelockTimer)
+      lookRelockTimer = 0
+    } else if (cursorHidden && !lookSuspended && state === 'walk' && !menu.open) {
+      armLookRelock(1500)
+    }
     if (document.pointerLockElement !== layer && mouseGuard !== null) {
       fight.input('guard', false)
       mouseGuard = null
     }
+  })
+  document.addEventListener('pointerlockerror', () => {
+    if (cursorHidden && !lookSuspended && state === 'walk' && !menu.open) armLookRelock(1500)
+  })
+  window.addEventListener('click', () => {
+    if (cursorHidden) ensureLookLock()
   })
   const fight = combat({
     life,
@@ -654,8 +710,9 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
           : '摇杆移动 · 拖动转向'
         : p.kind === 2
           ? 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · 1 跳跃模式 · F 下车'
-          : '空格二段跳 · G 调跳高 · V 跑步 · C 切视角 · L 锁定'
+          : '空格二段跳 · G 调跳高 · V 跑步 · C 切视角 · L 隐藏鼠标'
     updateButtons()
+    resumeLookLock()
   }
   function project() {
     cam.updateMatrixWorld()
@@ -766,6 +823,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       mouseGuard !== null
     )
       return
+    if (cursorHidden) ensureLookLock()
     const mouse = e.pointerType === 'mouse'
     if (mouse && e.altKey) return
     if (e.button === 2 && person.kind !== 2) {
@@ -972,6 +1030,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     if (k === 'KeyG' && !e.repeat && !person.slide && !fight.busy && !person.swimming) {
       unlock()
       menu.toggle()
+      if (!menu.open) ensureLookLock()
       return
     }
     if (k === 'Space' && person.kind !== 2) {
@@ -2025,6 +2084,9 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     project,
     teleportTo,
     toggleLock,
+    ensureLookLock,
+    suspendLookLock,
+    resumeLookLock,
     get active() {
       return state !== 'air'
     },

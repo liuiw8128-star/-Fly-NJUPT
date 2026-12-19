@@ -429,6 +429,7 @@ function dismiss() {
   last = performance.now()
   clearInput()
   document.activeElement?.blur()
+  if (walk.resumeLookLock) walk.resumeLookLock()
 }
 function start() {
   dismiss()
@@ -444,6 +445,7 @@ function open(page) {
   $('photos').hidden = page !== 'photos'
   paused = true
   clearInput()
+  if (walk.suspendLookLock) walk.suspendLookLock()
   if (walk.active) walk.release()
   $('dialog').hidden = false
   $('menu').hidden = page !== 'menu'
@@ -1097,6 +1099,7 @@ addEventListener('keydown', (e) => {
     return
   }
   if (walk.active) {
+    if (!e.repeat && k !== 'Escape' && k !== 'KeyG' && k !== 'KeyM') walk.ensureLookLock?.()
     if (!e.repeat && k === 'KeyM') {
       e.preventDefault()
       open('map')
