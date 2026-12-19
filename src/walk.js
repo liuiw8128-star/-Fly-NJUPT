@@ -60,7 +60,8 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     pendingYaw = 0,
     pendingPitch = 0,
     dirty = false,
-    elapsed = 0
+    elapsed = 0,
+    cursorHidden = false
   const WHEELIE_ANGLE = 0.52
   let wheelie = 0,
     wheelieVel = 0
@@ -158,20 +159,24 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     pendingYaw -= turn
     pendingPitch -= tilt
   }
-  // 鼠标默认自由转头。L 可选锁定指针，便于连续转身；界面仍可用 Esc 解锁操作。
+  // 鼠标默认自由转头。L 隐藏光标并锁定指针；这个显示状态是独立的，Esc/失焦/打开面板都不
+  // 会把鼠标还出来，必须再按一次 L。pointer lock 失败或被浏览器释放时 CSS 的 cursor:none 仍保持。
   document.addEventListener('mousemove', (e) => {
     if (document.pointerLockElement === layer && state === 'walk' && !menu.open && !e.altKey)
       rotate(e.movementX, e.movementY)
   })
   function toggleLock() {
-    if (document.pointerLockElement === layer) {
+    cursorHidden = !cursorHidden
+    document.documentElement.classList.toggle('cursorHidden', cursorHidden)
+    if (!cursorHidden) {
       unlock()
-      return
+      return cursorHidden
     }
-    if (menu.open || !layer.requestPointerLock) return
-    try {
-      layer.requestPointerLock()?.catch(() => {})
-    } catch {}
+    if (state === 'walk' && !menu.open && layer.requestPointerLock)
+      try {
+        layer.requestPointerLock()?.catch(() => {})
+      } catch {}
+    return cursorHidden
   }
 
   document.addEventListener('pointerlockchange', () => {
@@ -2019,6 +2024,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     key,
     project,
     teleportTo,
+    toggleLock,
     get active() {
       return state !== 'air'
     },

@@ -5,6 +5,10 @@
   -webkit-user-select: none;
   user-select: none;
 }
+html.cursorHidden,
+html.cursorHidden * {
+  cursor: none !important;
+}
 :root {
   --blue: #1675f6;
   --ink: #133559;

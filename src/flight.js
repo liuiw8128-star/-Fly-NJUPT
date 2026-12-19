@@ -1077,6 +1077,12 @@ const controls = [
 addEventListener('keydown', (e) => {
   let k = e.code
   if (e.metaKey || e.altKey) return
+  // 鼠标隐藏是全局开关：步行、暂停面板、飞行里都只有再按 L 才会把光标还出来。
+  if (!e.repeat && k === 'KeyL') {
+    e.preventDefault()
+    walk.toggleLock()
+    return
+  }
   // 只有步行视角接收 Ctrl 移动组合，保留其他模式和浏览器快捷键。
   if (e.ctrlKey) {
     if (walk.active && !paused && !walk.picking && walk.person?.kind !== 2) walk.key(e)
