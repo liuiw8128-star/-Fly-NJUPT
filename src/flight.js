@@ -1,3 +1,4 @@
+import { washedOut } from './visibility.js'
 import { facades, views, photoEditor } from './photos.js'
 import { groundMode } from './walk.js'
 import { eastRoad } from './zhanyou.js'
@@ -156,25 +157,28 @@ let heading = 0,
 let audio, wind, windFilter, toastTimer
 const life = campusLife(scene, land, renderer.software),
   flakes = snowfall($('flurries'), renderer.software || mobile)
-let snow = false
-function setSnow(on) {
+let snow = false,
+  checkExposure = false
+function setSnow(on, persist = true) {
   snow = on
   land.season(snow)
-  $('world').classList.toggle('snowy', snow)
+  checkExposure = snow && !renderer.software
   for (const id of ['snow', 'weatherToggle']) $(id).setAttribute('aria-pressed', String(snow))
   $('weatherToggle').innerHTML = icon('snow') + (snow ? '初雪已开' : '开启初雪')
   $('snow').title = snow ? '关闭初雪 F' : '开启初雪 F'
   $('snow').setAttribute('aria-label', snow ? '关闭初雪' : '开启初雪')
-  try {
-    localStorage.setItem('njupt-snow', snow ? '1' : '0')
-  } catch {}
+  if (persist)
+    try {
+      localStorage.setItem('njupt-snow', snow ? '1' : '0')
+    } catch {}
   resetWeather = true
 }
 let savedWeather = false
 try {
   savedWeather = localStorage.getItem('njupt-snow') === '1'
 } catch {}
-setSnow(savedWeather)
+const weatherParam = new URLSearchParams(location.search).get('snow')
+setSnow(weatherParam === '1' || (weatherParam !== '0' && savedWeather), false)
 $('snow').onclick = $('weatherToggle').onclick = () => {
   setSnow(!snow)
   if (!paused) toast(snow ? '初雪 · 仙林' : '雪停了')
@@ -599,6 +603,22 @@ const overlooks = [
   ['梅苑门厅', 616, 1060, 0, 4.65, -0.02, 57],
   ['梧桐苑门厅', 204.87, 605.4, 0.48, 3.85, -0.093, 66],
   ['中博湖畔', 524, 1121, -2.425, 4.17, -0.16, 56],
+  ['南门空拍', 485, 1265, 0.035, 64, -0.516, 50],
+  ['教一天井', 467, 1221, 0.535, 53, -0.645, 50],
+  ['校史馆屋顶', 552, 1225, 0.712, 48, -0.52, 49],
+  ['连廊下方', 481, 1219, 0, 7.7, 0.09, 54],
+  ['体育馆西侧', 302, 475, -1.314, 38, -0.367, 51],
+  ['学科楼外廊', 349, 660, 1.15, 32, -0.392, 55],
+  ['梅兰竹菊', 575, 938, -0.44, 72, -0.582, 59],
+  ['桃李柳桂荷', 638, 533, 0.48, 93, -0.605, 57],
+  ['教学楼天井', 417, 1010, Math.PI - 0.035, 65, -0.61, 60],
+  ['梧桐苑折翼', 291, 669, 0.65, 78, -0.701, 60],
+  ['柔性电子屋顶', 308, 524, 4.11, 52, -0.658, 51],
+  ['柔性电子庭院', 347, 547, 3.62, 8.8, -0.47, 81],
+  ['大草坪东望', 381, 843, -Math.PI / 2, 4.8, -0.03, 62],
+  ['湖岸芦苇', 522, 1121, -1.99, 3.75, -0.16, 65],
+  ['鼎新路口', 468, 1108, -0.17, 3.82, 0.01, 62],
+  ['菊苑西路', 576, 777, -0.085, 14, -0.19, 60],
 ]
 const vistas = new Map(overlooks.map((s) => [s[0], s]))
 // North-up aerial cameras. Keep the flight ceiling and return to the same place on resume.
@@ -711,13 +731,38 @@ function visit([name, x, z, a, , framing]) {
   const view = vistas.get(name)
   if (view) {
     const extra = name === '南门花境' ? clamp(25 / cam.aspect - 27, 0, 39) : 0
-    const h = view[4] + extra * 0.13
+    const h =
+      view[4] +
+      extra * 0.13 +
+      (name === '梧桐苑折翼'
+        ? clamp(43 / cam.aspect - 45, 0, 55)
+        : name === '柔性电子屋顶'
+          ? clamp(24 / cam.aspect - 26, 0, 28)
+          : 0)
+    if (
+      cam.aspect < 1 &&
+      [
+        '体育馆西侧',
+        '学科楼外廊',
+        '梅兰竹菊',
+        '桃李柳桂荷',
+        '教学楼天井',
+        '梧桐苑折翼',
+        '柔性电子屋顶',
+      ].includes(name)
+    ) {
+      const offset = clamp(24 / cam.aspect - 25, 0, 31) * (name === '梧桐苑折翼' ? 2.3 : 1)
+      x += sin(a) * offset
+      z += cos(a) * offset
+    }
+    if (name === '南门空拍' && cam.aspect < 1) z += Math.min(89, 63 / cam.aspect - 53)
     if (name === '梅苑门厅') x += clamp((1 - cam.aspect) * 4, 0, 2.2)
     if (name === '柔性电子入口') {
       const r = clamp(11 / cam.aspect - 18, 0, 6)
       x += sin(a) * r
       z += cos(a) * r
     }
+    if (name === '彩虹阶梯') x -= clamp(13 / cam.aspect - 20, 0, 17)
     if (name === views[0][0]) x -= clamp(46 / cam.aspect - 55, 0, 48)
     if (name === views[1][0]) z += clamp(24 / cam.aspect - 29, 0, 26)
     pos.set(x, Math.max(h, land.floor(x, z + extra, h) + 3.65), z + extra)
@@ -1403,10 +1448,21 @@ function paint() {
   land.linearPass.value = 1
   land.reflect(cam)
   plane.visible = vis
-  const enhanced = lens && graphics !== 0 && (graphics === 2 || quality > 0.9)
+  // Direct output keeps bright snow out of the bloom and color grading passes.
+  const enhanced = !snow && lens && graphics !== 0 && (graphics === 2 || quality > 0.9)
   land.linearPass.value = enhanced ? 1 : 0
   if (enhanced) lens(scene, cam, light, snow)
   else renderer.render(scene, cam)
+  if (checkExposure) {
+    checkExposure = false
+    if (washedOut(canvas)) {
+      // Retain snow particles and the user's saved preference. Only the scene
+      // materials and lights revert, until the next explicit weather change.
+      land.season(false)
+      land.atmosphere(t + extraTime, light)
+      renderer.render(scene, cam)
+    }
+  }
 }
 const walk = groundMode({
   cam,
@@ -1550,4 +1606,31 @@ function loop(now) {
     }
   }
 }
+// Optional inspection links start in hover mode. The homepage still starts at South Gate.
+const arrival = new URLSearchParams(window.location.search).get('view')
+const viewpoints = {
+  juyuan: '菊苑西路',
+  lawn: '大草坪东望',
+  reeds: '湖岸芦苇',
+  crossing: '鼎新路口',
+  lake: '中博湖畔',
+  avenue: '鼎新花道',
+  wutong: '梧桐苑折翼',
+  lobby: '梧桐苑门厅',
+  flex: '柔性电子屋顶',
+  labdoor: '柔性电子入口',
+  garden: '柔性电子庭院',
+  sports: '体育馆西侧',
+  labs: '学科楼外廊',
+  south: '梅兰竹菊',
+  north: '桃李柳桂荷',
+  classes: '教学楼天井',
+  gate: '南门空拍',
+  atrium: '教一天井',
+  museum: '校史馆屋顶',
+  bridge: '连廊下方',
+}
+if (Object.hasOwn(viewpoints, arrival)) visit(vistas.get(viewpoints[arrival]))
+if (arrival === 'library') visit(views[0])
+if (arrival === 'steps') visit(vistas.get('彩虹阶梯'))
 requestAnimationFrame(loop)

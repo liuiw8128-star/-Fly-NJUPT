@@ -1022,18 +1022,9 @@ p {
   height: 100%;
   pointer-events: none;
 }
-#world {
-  transition: filter 0.48s;
-}
-#world.snowy {
-  filter: saturate(0.76) brightness(1.025);
-}
+/* Keep snowflakes transparent without filtering the composited WebGL canvas. */
 #flurries {
   background: transparent;
-  transition: background-color 0.45s;
-}
-.snowy + #flurries {
-  background-color: #a5c9ed21;
 }
 #snow[aria-pressed='true'],
 #weatherToggle[aria-pressed='true'] {

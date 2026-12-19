@@ -5,45 +5,34 @@ function randomStream(i) {
 }
 var { sin: To, cos: Ic, PI: vm } = Math
 function foliageTexture(i, e = !1) {
-  let t = i(384, 384),
-    n = randomStream(3854),
-    r = []
-  function s(o, l, c, h) {
-    let d = t.createRadialGradient(o - c * 0.4, l - c * 0.5, 0, o, l, c),
-      u = (f) =>
-        'rgb(' +
-        Math.min(255, f) +
-        ',' +
-        Math.min(255, f + 4) +
-        ',' +
-        Math.min(255, f + (e ? 17 : 0)) +
-        ')'
-    ;(d.addColorStop(0, u(h + 25)),
-      d.addColorStop(0.73, u(h - 9)),
-      d.addColorStop(1, u(h - 35)),
-      (t.fillStyle = d),
-      t.beginPath(),
-      t.arc(o, l, c, 0, vm * 2),
-      t.fill())
-    for (let f = 0; f < 74; f++) {
-      let g = n() * 6.283,
-        y = c * (0.24 + 0.95 * Math.sqrt(n())),
-        p = o + Ic(g) * y,
-        M = l + To(g) * y,
-        v = h - (To(g) + Ic(g)) * 22 + n() * 50 - 29
-      ;((t.fillStyle = u(v)),
-        t.beginPath(),
-        t.ellipse(p, M, 2.6 + n() * 7, 2 + n() * 4, g + n() * 2, 0, 6.284),
-        t.fill())
+  const t = i(384, 384),
+    r = randomStream(8391)
+  const tone = (v) => {
+    const k = Math.max(60, Math.min(255, Math.round(v)))
+    return 'rgb(' + k + ',' + Math.min(255, k + 3) + ',' + Math.min(255, k + (e ? 16 : 0)) + ')'
+  }
+  // Dense centre, open edges. Separate sprays break the round silhouette.
+  const sprays = Array.from({ length: 114 }, (_, k) => {
+    const a = k * 2.39996,
+      d = 149 * Math.sqrt(k / 114) * (0.79 + r() * 0.3)
+    return [192 + d * Ic(a), 192 + d * To(a), 20 + 21 * r(), a]
+  }).sort((a, b) => b[1] - a[1])
+  for (const [x, y, w, a] of sprays) {
+    const val = (e ? 246 : 221) - (y - 142) * 0.27 + r() * 34 - 18
+    t.fillStyle = tone(val - 47)
+    t.beginPath()
+    t.ellipse(x, y, w * 0.74, w * 0.59, a, 0, 6.284)
+    t.fill()
+    for (let j = 0; j < 94; j++) {
+      const q = r() * 6.283,
+        h = Math.sqrt(r()) * w * 1.32,
+        dy = h * To(q)
+      t.fillStyle = tone(val - dy * 1.18 + r() * 67 - 34)
+      t.beginPath()
+      t.ellipse(x + h * Ic(q), y + dy, 2.6 + r() * 6.1, 1.1 + r() * 2.7, q + 0.4 * r(), 0, 6.284)
+      t.fill()
     }
   }
-  for (let o = 0; o < 52; o++) {
-    let l = o * 2.399963,
-      c = 125 * Math.sqrt(o / 52)
-    r.push([192 + Ic(l) * c, 192 + To(l) * c, 22 + n() * 26])
-  }
-  r.sort((o, l) => l[1] - o[1])
-  for (let [o, l, c] of r) s(o, l, c, (e ? 247 : 228) - 0.27 * (l - 133) + n() * 17 - 9)
   let a = new CanvasTexture(t.canvas)
   return ((a.colorSpace = SRGBColorSpace), (a.anisotropy = 2), a)
 }
@@ -51,15 +40,15 @@ function pave(i, e, t) {
   let n = randomStream(79513)
   i.save()
   let r = e(512, 512)
-  for (let a = 0; a < 7600; a++) {
+  for (let a = 0; a < 13900; a++) {
     let o = n() * 512,
       l = n() * 512,
-      c = 1 + 3 * n()
+      c = 0.5 + 1.5 * n()
     ;((r.fillStyle = a % 3 ? '#122f3522' : '#fffcdd43'), r.fillRect(o, l, c, 1 + n() * 2))
   }
   let s = i.createPattern(r.canvas, 'repeat')
   ;(i.scale(0.36, 0.36),
-    (i.globalAlpha = 0.63),
+    (i.globalAlpha = 0.56),
     (i.fillStyle = s),
     i.fillRect(-200, 0, 3072, 4100),
     i.restore(),
@@ -94,8 +83,10 @@ function pave(i, e, t) {
     [480, 1044, 12, 268],
   ]) {
     i.beginPath()
-    for (let h = a - l / 2; h < a + l / 2; h += 2.2) (i.moveTo(h, o - c / 2), i.lineTo(h, o + c / 2))
-    for (let h = o - c / 2; h < o + c / 2; h += 2.2) (i.moveTo(a - l / 2, h), i.lineTo(a + l / 2, h))
+    for (let h = a - l / 2; h < a + l / 2; h += 2.2)
+      (i.moveTo(h, o - c / 2), i.lineTo(h, o + c / 2))
+    for (let h = o - c / 2; h < o + c / 2; h += 2.2)
+      (i.moveTo(a - l / 2, h), i.lineTo(a + l / 2, h))
     i.stroke()
   }
   i.restore()
@@ -118,7 +109,12 @@ function roofTexture(i) {
   for (let r = 0; r < 3e3; r++)
     ((e.fillStyle = r % 2 ? '#2342661b' : '#ffffff39'), e.fillRect(384 * t(), 384 * t(), 3, 1.2))
   let n = new CanvasTexture(e.canvas)
-  return ((n.colorSpace = SRGBColorSpace), (n.wrapS = n.wrapT = RepeatWrapping), (n.anisotropy = 4), n)
+  return (
+    (n.colorSpace = SRGBColorSpace),
+    (n.wrapS = n.wrapT = RepeatWrapping),
+    (n.anisotropy = 4),
+    n
+  )
 }
 function treeShadow(i, e, t, n) {
   let r = i.createRadialGradient(e, t, 0.1, e, t, 1.58 * n)
