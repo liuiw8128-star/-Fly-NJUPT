@@ -53,6 +53,11 @@
    <button id="swap"><i data-icon="person"></i>换同学</button>
    <button id="pov" title="切换视角 C"><i data-icon="camera"></i><span id="povText"></span></button>
   </div>
+  <div id="odmStatus" hidden>
+   <span class="odmMark" aria-hidden="true"></span>
+   <span><b>立体机动装置</b><small id="odmState">待发 · 右键射出钩索</small></span>
+  </div>
+  <div id="odmReticle" hidden aria-hidden="true"><i></i></div>
   <div id="walkStick" class="mobile"><div></div></div>
   <button id="run" aria-pressed="false"></button>
   <button id="jumpKey" type="button" title="跳跃 · 在空中再按一次二段跳" aria-label="跳跃" hidden>
@@ -179,6 +184,15 @@
       <li><span class="kk"><kbd>Shift</kbd></span><span>加速（最高 1000）</span></li>
       <li><span class="kk"><kbd>空格</kbd></span><span>按住翘头</span></li>
       <li><span class="kk"><kbd>C</kbd></span><span>切换镜头</span></li>
+     </ul>
+    </section>
+    <section class="keyGroup odm">
+     <h4>立体机动</h4>
+     <ul>
+      <li><span class="kk"><kbd>R</kbd></span><span>装备 / 卸下立体机动装置</span></li>
+      <li><span class="kk"><kbd>右键</kbd></span><span>发射双索 / 再按收束</span></li>
+      <li><span class="kk"><kbd>右键</kbd></span><span>钩住人 / 车 → 拉回来</span></li>
+      <li><span class="kk"><kbd>C</kbd></span><span>切换第一 / 第三人称</span></li>
      </ul>
     </section>
    </div>

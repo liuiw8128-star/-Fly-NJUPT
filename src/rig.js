@@ -588,6 +588,8 @@ function airborne(rig, p) {
 // 将关键帧混合后按骨段长度重新求关节，避免切换时四肢缩短。
 export function animateRig(rig, p, pose, time) {
   rig.swimming = false
+  rig.odmFlying = false
+  rig.odmGear = false
   locomotion(p, time)
   const { root, pelvis, chest, face, head, limbs } = rig
   const leap = p.act === 'jump' ? jumpMotion(p) : null
@@ -849,6 +851,8 @@ export function animateRig(rig, p, pose, time) {
 export function animateSwim(rig, p, pose, time) {
   const { root, pelvis, chest, face, head, limbs } = rig
   rig.swimming = true
+  rig.odmFlying = false
+  rig.odmGear = false
   rig.flow = null
   rig.drive = rig.fist = rig.prone = rig.airHeight = rig.alarm = rig.aboveGround = 0
   const stroke = p.submerged ? 3 : Math.min(2, Math.max(0, p.swimStroke | 0)),
@@ -959,6 +963,92 @@ export function animateSwim(rig, p, pose, time) {
     }
     l.shoe.copy(pelvis).multiply(foot)
     l.bottom = l.ankle.y - 0.1
+  }
+  return rig
+}
+
+// 立体机动装置：收束时压低重心、绷直双腿，一膝屈起，双臂后掠像展开的翼；
+// 仅钩住/瞄准时伸臂指向前方；拉人拉车时双手交替收线。
+export function animateOdm(rig, p, pose, time) {
+  const o = p.odm
+  animateRig(rig, p, pose, time)
+  rig.odmGear = true
+  if (!o?.equipped || o.mode === 'ready' || o.mode === 'miss') return rig
+  const { root, pelvis, chest, face, head, limbs } = rig
+  const mode = o.mode
+  const d1 = new Vector3(),
+    d2 = new Vector3(),
+    zAxis = new Vector3(0, 0, 1),
+    foot = new Quaternion().setFromAxisAngle(right, PI / 2)
+  if (mode === 'reel') {
+    rig.swimming = false
+    rig.odmFlying = true
+    rig.odmPose = 'fly'
+    rig.flow = null
+    rig.drive = rig.fist = rig.prone = rig.airHeight = rig.alarm = rig.aboveGround = 0
+    const t = o.clock || time || 0,
+      elev = Math.max(-1.15, Math.min(1.15, o.elev || 0))
+    // 头朝锚点方向飞，身体略微弓起；左右小幅滚转让每一次摆荡不呆板。
+    const pitch = Math.max(0.5, Math.min(2.14, PI / 2 - elev * 0.73)),
+      hipPitch = pitch - 0.11 + 0.05 * sin(t * 8.6),
+      roll = (0.13 + 0.075 * sin(t * 2.05)) * sin(t * 8.35)
+    root.set(0, 0.87 + 0.025 * sin(t * 11.3), 0.045)
+    pelvis.setFromAxisAngle(right, hipPitch)
+    chest.setFromAxisAngle(right, pitch)
+    q.setFromAxisAngle(zAxis, roll)
+    chest.premultiply(q)
+    q.setFromAxisAngle(zAxis, roll * 0.42)
+    pelvis.premultiply(q)
+    face.copy(chest)
+    q.setFromAxisAngle(right, Math.max(0.2, Math.min(1.6, pitch - 0.42)) - pitch)
+    face.multiply(q)
+    head.set(0, 0.558, 0).applyQuaternion(chest).add(root)
+    head.add(tmp.set(0, 0.186, 0.04).applyQuaternion(face))
+    for (const l of limbs) {
+      const s = l.side,
+        aw = sin(t * 11.2 + (s > 0 ? 0 : 1.7))
+      l.shoulder.set(0.246 * s, 0.419, 0).applyQuaternion(chest).add(root)
+      l.hip.set(0.103 * s, 0, 0).applyQuaternion(pelvis).add(root)
+      // 双臂后掠：肘向外打开，前臂收向腰侧，像喷气推进时展开的翼。
+      d1.set(s * (0.74 + 0.06 * aw), -0.41 + 0.055 * aw, 0.17 + 0.05 * sin(t * 7.2 + s))
+      l.elbow.copy(l.shoulder).add(d1.normalize().applyQuaternion(chest).multiplyScalar(0.282))
+      d2.set(s * (0.18 + 0.04 * aw), -0.9, -0.12 + 0.055 * aw)
+      l.hand.copy(l.elbow).add(d2.normalize().applyQuaternion(chest).multiplyScalar(0.257))
+      // 一条腿屈膝收起，另一条拖在身后随气流轻摆。
+      const a = t * 9.2 + (s > 0 ? 0 : PI * 0.92),
+        tuck = s > 0 ? 0.57 + 0.1 * aw : 0.22 + 0.12 * sin(a + 0.8)
+      d1.set(s * (0.12 + 0.02 * aw), -0.96 + 0.18 * tuck, 0.66 * tuck + 0.09 * sin(a))
+      l.knee.copy(l.hip).add(d1.normalize().applyQuaternion(pelvis).multiplyScalar(0.412))
+      d2.set(s * 0.045, -0.97, -0.27 * tuck + 0.13 * sin(a + 0.55))
+      l.ankle.copy(l.knee).add(d2.normalize().applyQuaternion(pelvis).multiplyScalar(0.412))
+      l.shoe.copy(pelvis).multiply(foot)
+      l.bottom = l.ankle.y - 0.1
+    }
+    return rig
+  }
+  rig.flow = null
+  if (mode === 'shoot' || mode === 'hooked' || mode === 'cling') {
+    const elev = Math.max(-1.1, Math.min(1.25, o.elev || 0))
+    for (const l of limbs) {
+      const s = l.side
+      if (mode === 'cling') d1.set(s * 0.68, 0.25, 0.42).normalize()
+      else d1.set(s * 0.25, sin(elev) * 0.82 + 0.15, cos(elev) * 0.92).normalize()
+      l.elbow.copy(l.shoulder).add(d1.multiplyScalar(0.282))
+      if (mode === 'cling') d2.set(s * 0.16, 0.2, 0.86).normalize()
+      else d2.set(s * 0.075, sin(elev) * 0.94 + 0.04, cos(elev) * 0.98).normalize()
+      l.hand.copy(l.elbow).add(d2.multiplyScalar(0.257))
+    }
+    rig.fist = 0.38
+  } else if (mode === 'reelTarget') {
+    for (const l of limbs) {
+      const s = l.side,
+        pull = 0.5 + 0.5 * sin((o.clock || time || 0) * 13 + (s > 0 ? 0 : PI))
+      d1.set(s * (0.24 + 0.08 * pull), 0.3 - 0.48 * pull, 0.93 - 0.16 * pull).normalize()
+      l.elbow.copy(l.shoulder).add(d1.multiplyScalar(0.282))
+      d2.set(-s * (0.06 + 0.1 * pull), 0.24 - 0.62 * pull, 0.96 - 0.2 * pull).normalize()
+      l.hand.copy(l.elbow).add(d2.multiplyScalar(0.257))
+    }
+    rig.fist = 0.68
   }
   return rig
 }

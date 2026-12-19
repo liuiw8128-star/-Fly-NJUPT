@@ -2863,6 +2863,12 @@ p {
 #mapKeys .swim h4::before {
   background: #26a8c2;
 }
+#mapKeys .odm h4 {
+  color: #6548c2;
+}
+#mapKeys .odm h4::before {
+  background: #9274e3;
+}
 #mapKeys ul {
   display: grid;
   gap: 1px;
@@ -2920,4 +2926,177 @@ p {
   #map > #mapKeys {
     margin-top: 12px;
   }
+}
+
+/* 立体机动装置：装备状态卡、锁敌准星和收束时的风线。 */
+#odmStatus {
+  position: absolute;
+  left: 50%;
+  top: var(--top);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px 8px 9px;
+  max-width: min(310px, calc(100vw - 32px));
+  border: 1px solid #80d9ff55;
+  border-radius: 17px;
+  color: #e5f8ff;
+  background: linear-gradient(135deg, #0b2338eb 0%, #164461eb 100%);
+  box-shadow: 0 8px 28px #04132666, inset 0 1px 0 #d1f6ff24;
+  pointer-events: none;
+  text-shadow: 0 1px 2px #061c31;
+}
+#odmStatus .odmMark {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 32% 22%, #75e6ff 0%, #147d9c 47%, #0b3048 100%);
+  box-shadow: inset 0 0 0 1px #d7f8ff70, 0 0 18px #31c7ff44;
+}
+#odmStatus .odmMark::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  border: 2px solid #f1fcff;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: inset 0 0 0 2px #0f4c68;
+}
+#odmStatus .odmMark::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 29px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0 14%, #f1fcff 14% 86%, transparent 86% 100%);
+  transform: translate(-50%, -50%) rotate(-34deg);
+  box-shadow: 0 0 5px #9aeaff;
+}
+#odmStatus b {
+  display: block;
+  color: #f1fbff;
+  font-size: 12px;
+  line-height: 1.15;
+  letter-spacing: 0.09em;
+}
+#odmStatus small {
+  display: block;
+  margin-top: 3px;
+  color: #a8e7fb;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#odmStatus[data-phase='hooked'] small {
+  color: #ffe2a0;
+}
+#odmStatus[data-phase='reel'] small,
+#odmStatus[data-phase='reelTarget'] small {
+  color: #fff5cf;
+}
+#odmReticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 42px;
+  height: 42px;
+  border: 1px solid #d5f6ffb8;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #0b304c66, 0 0 16px #52e0ff3b;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s,
+    transform 0.12s,
+    opacity 0.12s;
+}
+#odmReticle::before,
+#odmReticle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: #def9ffcc;
+  box-shadow: 0 0 4px #59e5ff;
+  transform: translate(-50%, -50%);
+}
+#odmReticle::before {
+  width: 1px;
+  height: 56px;
+  opacity: 0.58;
+}
+#odmReticle::after {
+  width: 56px;
+  height: 1px;
+  opacity: 0.58;
+}
+#odmReticle i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 7px #66efff;
+}
+#odmReticle[data-lock='person'],
+#odmReticle[data-lock='bike'],
+#odmReticle[data-lock='locked'] {
+  border-color: #ffda80;
+  box-shadow: 0 0 0 1px #5a3b0e66, 0 0 21px #ffcd575c;
+  transform: translate(-50%, -50%) scale(1.12);
+}
+#odmReticle[data-lock='person']::before,
+#odmReticle[data-lock='person']::after,
+#odmReticle[data-lock='bike']::before,
+#odmReticle[data-lock='bike']::after,
+#odmReticle[data-lock='locked']::before,
+#odmReticle[data-lock='locked']::after {
+  background: #ffe8b0;
+  box-shadow: 0 0 5px #ffc84d;
+}
+#onFoot.odmBoosting #odmReticle {
+  opacity: 0.45;
+  transform: translate(-50%, -50%) scale(1.45);
+}
+#onFoot.odmBoosting::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 4deg,
+    #dff9ff1a 4deg 4.5deg,
+    transparent 4.5deg 11deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 0 24%, #000 88%);
+  mask-image: radial-gradient(ellipse at center, transparent 0 24%, #000 88%);
+  animation: odm-wind 0.3s linear infinite;
+}
+@keyframes odm-wind {
+  to {
+    transform: rotate(4deg) scale(1.04);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #onFoot.odmBoosting::before {
+    animation: none;
+  }
+}
+#onFoot.odm #fightHint {
+  display: none !important;
 }

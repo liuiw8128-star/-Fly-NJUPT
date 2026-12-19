@@ -223,7 +223,7 @@ export function closeModels(part, cube, oval, pivot) {
     const prone = (rig?.prone || 0) * (1 - min(1, flight * 3))
     const alarm = rig?.alarm || 0
     const grounded = rig ? max(0, 1 - (rig.root.y - 0.14) / 0.3) : 0
-    if (!rig?.swimming)
+    if (!rig?.swimming && !rig?.odmFlying)
       part(
         0,
         0.004 - altitude,
@@ -286,7 +286,7 @@ export function closeModels(part, cube, oval, pivot) {
       if (i % 5 === 0) part(0, hy - 0.003, hz + 0.185, 0.035, 0.009, 0.01, graphite)
     }
     if (rig) pivot(rig.root, rig.chest)
-    if (!sport) {
+    if (!sport && !rig?.odmGear) {
       const back = torso - 0.226 + 0.15 * prone
       part(0, h + 0.25, back, 0.403, 0.525, 0.255, pack, jacket, lean)
       part(0, h + 0.152, back - 0.117 - lean * 0.11, 0.304, 0.206, 0.086, pack, soft, lean)
@@ -308,7 +308,7 @@ export function closeModels(part, cube, oval, pivot) {
           lean,
         )
       }
-    } else {
+    } else if (sport) {
       for (const side of sides)
         part(side * 0.156, h + 0.424, torso + 0.012, 0.045, 0.05, 0.25, sole, cube, lean)
       part(0, h + 0.291, torso - 0.158, 0.118, 0.151, 0.018, sole, cube, lean)
@@ -333,7 +333,7 @@ export function closeModels(part, cube, oval, pivot) {
         part(0, 0, 0, 0.165, 0.151, 0.165, sport ? skin : jeans, oval)
         bone(knee, ankle, 0.141, sport ? skin : jeans)
         if (sport) part(0, -0.136, 0, 0.144, 0.157, 0.144, sole, tube)
-        if (bottom < 0.085 && altitude < 0.02 && !rig.swimming) {
+        if (bottom < 0.085 && altitude < 0.02 && !rig.swimming && !rig.odmFlying) {
           pivot()
           const size = min(1, 1.08 - bottom * 13)
           part(ankle.x, 0.007, ankle.z + 0.054, 0.21 * size, 0.002, 0.345 * size, 0x495965, shadow)

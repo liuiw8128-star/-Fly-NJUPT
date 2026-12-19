@@ -1,4 +1,4 @@
-import { createRig, animateRig, animateSwim } from './rig.js'
+import { createRig, animateRig, animateSwim, animateOdm } from './rig.js'
 import { closeModels } from './people.js'
 import { parkedBikes } from './bikes.js'
 import { createParkedBikeInstances } from './bike-instances.js'
@@ -7,6 +7,7 @@ import { createPose, samplePose } from './gait.js'
 import * as T from '../vendor/three.js'
 const { sin, cos, PI, hypot } = Math,
   tau = PI * 2
+const sides = [-1, 1]
 // 活动只在玩家附近更新。所有小模型共用一个动态绘制批次。
 export function campusLife(scene, land, software) {
   const crowd = population(land),
@@ -147,6 +148,131 @@ export function campusLife(scene, land, software) {
   const close = closeModels(part, cube, oval, pivot)
   const pose = createPose()
   const ink = 0x20304b
+  // 立体机动装置：腰间双刀箱、背部气瓶与调节器、胸前交叉皮带，以及手中的握把和刀身。
+  const odmUp = new T.Vector3(0, 1, 0),
+    odmA = new T.Vector3(),
+    odmB = new T.Vector3(),
+    odmMid = new T.Vector3(),
+    odmDir = new T.Vector3(),
+    odmQ = new T.Quaternion(),
+    odmMuzzles = [new T.Vector3(), new T.Vector3()]
+  let odmMuzzlesReady = false,
+    playerRef = null
+  function odmBone(a, b, width, color, shape = cube, depth = width) {
+    odmMid.addVectors(a, b).multiplyScalar(0.5)
+    odmDir.subVectors(b, a)
+    const len = odmDir.length()
+    if (len < 0.001) return
+    odmQ.setFromUnitVectors(odmUp, odmDir.multiplyScalar(1 / len))
+    pivot(odmMid, odmQ)
+    part(0, 0, 0, width, len + 0.015, depth, color, shape)
+  }
+  function odmLocal(out, rotation, u, y, v) {
+    return out.set(u, y, v).applyQuaternion(rotation).add(rig.root)
+  }
+  function drawOdmGear(p, time) {
+    const o = p.odm,
+      leather = 0x3a251d,
+      leatherHi = 0x825f47,
+      brass = 0xc9a45c,
+      brassHi = 0xf0d797,
+      armor = 0x32495b,
+      edge = 0x8fa7b3,
+      dark = 0x152331,
+      tank = 0x3e6673,
+      shine = 0xddebed,
+      live = o.mode !== 'ready' && o.mode !== 'miss' && o.mode !== 'cling'
+    pivot(rig.root, rig.pelvis)
+    // 双肩而来的交叉胸带和横向固定带，全部随身躯转动。
+    for (const s of [-1, 1]) {
+      odmLocal(odmA, rig.chest, s * 0.188, 0.435, 0.173)
+      odmLocal(odmB, rig.chest, -s * 0.174, 0.078, 0.187)
+      odmBone(odmA, odmB, 0.031, leather, cube, 0.03)
+      odmLocal(odmA, rig.chest, s * 0.191, 0.331, 0.181)
+      odmLocal(odmB, rig.chest, s * 0.182, 0.086, 0.188)
+      odmBone(odmA, odmB, 0.02, leatherHi, cube, 0.022)
+    }
+    odmLocal(odmA, rig.chest, -0.203, 0.309, 0.185)
+    odmLocal(odmB, rig.chest, 0.203, 0.309, 0.185)
+    odmBone(odmA, odmB, 0.029, leather, cube, 0.027)
+    // 腰带、髋侧锁扣和大腿皮带。
+    pivot(rig.root, rig.pelvis)
+    part(0, 0.048, 0.2, 0.49, 0.08, 0.055, leather, cube)
+    part(0, 0.048, -0.205, 0.49, 0.08, 0.055, leather, cube)
+    part(0, 0.05, 0.231, 0.105, 0.067, 0.022, brass, cube)
+    part(0, 0.05, 0.244, 0.048, 0.037, 0.013, brassHi, cube)
+    for (const side of sides) {
+      part(side * 0.252, 0.048, 0, 0.054, 0.08, 0.39, leather, cube)
+      part(side * 0.257, 0.05, 0.17, 0.061, 0.062, 0.026, brass, cube)
+      part(side * 0.165, -0.24, 0.014, 0.188, 0.052, 0.22, leather, oval)
+
+      // 大腿外侧的双层刀箱：主装甲、上下盖板、外侧轨和露在后方的银色刀背。
+      const x = side * 0.303
+      part(side * 0.248, 0.05, -0.018, 0.105, 0.092, 0.255, dark, cube)
+      part(x, -0.018, -0.01, 0.14, 0.405, 0.315, armor, cube)
+      part(x, 0.176, -0.01, 0.154, 0.048, 0.337, edge, cube)
+      part(x, -0.221, -0.01, 0.15, 0.04, 0.337, dark, cube)
+      part(side * 0.381, -0.018, -0.01, 0.022, 0.33, 0.265, 0x718b9b, cube)
+      part(side * 0.303, 0.022, -0.176, 0.112, 0.318, 0.027, 0x1d2e3d, cube)
+      part(side * 0.303, 0.024, -0.193, 0.05, 0.317, 0.017, 0xb7c9cf, cube)
+      part(x + 0.04, 0.024, -0.193, 0.031, 0.295, 0.023, shine, cube)
+      part(x - 0.04, 0.024, -0.193, 0.031, 0.295, 0.023, shine, cube)
+      part(side * 0.303, -0.132, 0.154, 0.068, 0.068, 0.032, edge, cube)
+      part(side * 0.303, 0.12, 0.154, 0.074, 0.052, 0.03, brass, cube)
+      // 腿侧发射器喷口，银色小圆盖朝后。
+      part(side * 0.303, 0.146, -0.194, 0.075, 0.075, 0.07, armor, cube)
+      part(side * 0.303, 0.146, -0.234, 0.046, 0.046, 0.038, brassHi, oval)
+
+      // 背后的气瓶和铜阀。
+      part(side * 0.108, 0.012, -0.248, 0.122, 0.342, 0.116, tank, oval)
+      part(side * 0.108, 0.169, -0.248, 0.096, 0.057, 0.099, brass, oval)
+      part(side * 0.108, 0.2, -0.248, 0.05, 0.05, 0.053, leatherHi, cube)
+      part(side * 0.108, -0.155, -0.248, 0.105, 0.043, 0.105, dark, oval)
+      part(side * 0.108, 0.036, -0.32, 0.04, 0.268, 0.016, 0x7c98a0, cube)
+      part(side * 0.108, 0.13, -0.327, 0.05, 0.026, 0.025, brassHi, cube)
+    }
+    part(0, 0.052, -0.236, 0.228, 0.127, 0.106, dark, cube)
+    part(0, 0.058, -0.303, 0.155, 0.071, 0.051, brass, cube)
+    part(0, 0.061, -0.335, 0.062, 0.062, 0.03, brassHi, oval)
+    part(0, 0.02, -0.335, 0.089, 0.019, 0.02, dark, cube)
+
+    // 手中的扳机握把；只有进入机动状态才从握把里抽出刀身，平时收在刀箱里。
+    for (const l of rig.limbs) {
+      odmDir.subVectors(l.hand, l.elbow)
+      if (odmDir.lengthSq() < 0.00001) continue
+      odmDir.normalize()
+      odmA.copy(l.hand).addScaledVector(odmDir, -0.095)
+      odmB.copy(l.hand).addScaledVector(odmDir, 0.085)
+      odmBone(odmA, odmB, 0.071, 0x25313c, cube, 0.06)
+      odmA.copy(l.hand).addScaledVector(odmDir, 0.048)
+      odmB.copy(l.hand).addScaledVector(odmDir, 0.1)
+      odmBone(odmA, odmB, 0.084, brass, cube, 0.072)
+      if (live) {
+        odmA.copy(l.hand).addScaledVector(odmDir, 0.095)
+        odmB.copy(l.hand).addScaledVector(odmDir, 0.68)
+        odmBone(odmA, odmB, 0.031, shine, cube, 0.021)
+        odmA.copy(l.hand).addScaledVector(odmDir, 0.125)
+        odmB.copy(l.hand).addScaledVector(odmDir, 0.57)
+        odmBone(odmA, odmB, 0.011, 0x8ca3b0, cube, 0.029)
+      }
+    }
+
+    // 双索从这里出膛：留在腰后上方，绳索随后由 drawOdmLines 画到世界坐标。
+    if (p === playerRef) {
+      for (let i = 0; i < 2; i++) {
+        const s = i ? 1 : -1,
+          local = odmLocal(odmA, rig.pelvis, s * 0.303, 0.146, -0.237)
+        const target = odmMuzzles[i]
+        target.set(
+          baseX + local.x * rightX + local.z * rightZ,
+          local.y + (p.y || 0),
+          baseZ - local.x * rightZ + local.z * rightX,
+        )
+      }
+      odmMuzzlesReady = true
+    }
+    pivot()
+  }
   function human(p, high, time, eye = null) {
     const {
       x: X,
@@ -176,10 +302,12 @@ export function campusLife(scene, land, software) {
       rightZ = s
       if (!cycle) {
         if (p.swimming) animateSwim(rig, p, pose, time)
+        else if (p.odm?.equipped) animateOdm(rig, p, pose, time)
         else animateRig(rig, p, pose, time)
       }
       rig.aboveGround = p.airborne ? Math.max(0, p.y - p.shadowY) : 0
       close(i, phase, kind, shirt, pose, dist < 10, cycle ? null : rig, eye ? p : null, eye?.y, bikePaint, wheelie)
+      if (!eye && !cycle && p.odm?.equipped) drawOdmGear(p, time)
       if (cycle) part.leanCycle(0)
       pivot()
       return
@@ -286,6 +414,97 @@ export function campusLife(scene, land, software) {
       part(0, 1.0, 0.6, 0.44, 0.28, 0.29, tint)
     }
   }
+  // 双索、飞行的钩头和命中后拉紧的缆绳。和人物共用同一个动态顶点批次。
+  function drawOdmLines(player, time) {
+    const o = player?.odm
+    if (!o?.equipped) return
+    const st = o.mode
+    if (st !== 'shoot' && st !== 'hooked' && st !== 'reel' && st !== 'reelTarget' && st !== 'miss') return
+    let ax, ay, az
+    if (st === 'miss') {
+      if (!o.missEnd) return
+      ax = o.missEnd.x
+      ay = o.missEnd.y
+      az = o.missEnd.z
+    } else if (o.anchor) {
+      ax = o.anchor.x
+      ay = o.anchor.y
+      az = o.anchor.z
+    } else if (st === 'shoot' && o.shot) {
+      ax = o.shot.missX
+      ay = o.shot.missY
+      az = o.shot.missZ
+      if (ax === undefined) return
+    } else return
+
+    const muzzles = odmMuzzles
+    if (!odmMuzzlesReady) {
+      const ca = cos(player.a || 0),
+        sa = sin(player.a || 0),
+        baseY = (player.y || 0) + (st === 'reel' ? 0.87 : 0.85)
+      for (let i = 0; i < 2; i++) {
+        const side = i ? 1 : -1,
+          u = side * 0.303,
+          v = -0.237
+        muzzles[i].set(player.x + u * ca + v * sa, baseY + 0.146, player.z - u * sa + v * ca)
+      }
+    }
+    let progress = 1
+    if (st === 'shoot' && o.shot) progress = Math.max(0, Math.min(1, o.shot.t))
+    else if (st === 'miss') progress = Math.max(0, 1 - o.missT / 0.22)
+
+    // 绳索用世界坐标画；先退出人物局部坐标系，避免沿用最后一个路人的位置和朝向。
+    origin(0, 0, 0)
+    baseX = baseZ = heading = 0
+    rightX = 1
+    rightZ = 0
+    basis = null
+    const from = new T.Vector3(),
+      aim = new T.Vector3(),
+      end = new T.Vector3()
+    for (let i = 0; i < 2; i++) {
+      from.copy(muzzles[i])
+      if (st === 'shoot' && o.shot && !o.anchor) {
+        aim.set(ax, ay, az)
+      } else {
+        // 两个钩头在锚点两侧隔开一点，命中人物/单车时也是左右双索。
+        let px = -(az - from.z),
+          pz = ax - from.x
+        const plen = hypot(px, pz) || 1
+        px /= plen
+        pz /= plen
+        const off = i ? 0.036 : -0.036
+        aim.set(ax + px * off, ay, az + pz * off)
+      }
+      end.copy(from).lerp(aim, progress)
+      odmBone(from, end, 0.019, 0xd8f7ff, cube, 0.018)
+      // 钩头：亮钢色的四棱尖头、两枚翼片和尾部的暗色箍。
+      pivot(end, odmQ)
+      part(0, 0, 0, 0.085, 0.125, 0.085, 0xf0fcff, oval)
+      part(0, -0.058, 0, 0.066, 0.056, 0.066, 0x577e93, cube)
+      part(0.057, 0.012, 0, 0.032, 0.13, 0.042, 0xb9d5df, cube)
+      part(-0.057, 0.012, 0, 0.032, 0.13, 0.042, 0xb9d5df, cube)
+    }
+    pivot()
+    if (o.vent > 0.03 && (st === 'shoot' || st === 'reel' || st === 'miss')) {
+      // 腿侧喷口喷出的浅色瓦斯雾，越飘越淡，不用额外贴图。
+      const a = Math.min(1, o.vent),
+        seed = Math.floor(o.clock * 24)
+      for (let side = -1; side <= 1; side += 2)
+        for (let k = 0; k < 3; k++) {
+          const q = ((seed + k * 3.7 + side) % 2 + 2) % 2,
+            age = q * 0.28,
+            r = 0.055 + 0.17 * age
+          origin(
+            player.x + side * 0.29 * cos(player.a) + 0.12 * sin(time * 4 + k + side),
+            player.y + 0.86 + 0.09 * q,
+            player.z - side * 0.29 * sin(player.a) - 0.14 - 0.32 * age,
+          )
+          part(0, 0, 0, r, r * 0.8, r * 1.3, k === 1 ? 0xe9fbff : 0xb6e7f1, oval, age * 5)
+        }
+    }
+    pivot()
+  }
   function ringlet(X, Z, r, color, stretch = 1) {
     const count = 18
     for (let j = 0; j < count; j++) {
@@ -303,6 +522,8 @@ export function campusLife(scene, land, software) {
   let lastDrop = 0
   function tick(t, dt, pos, heading, speed, light, snow, reset, skip = null, player = null) {
     ptr = 0
+    playerRef = player
+    odmMuzzlesReady = false
     const near = (X, Z, r = 155) => hypot(pos.x - X, pos.z - Z, pos.y) < r
     if (reset) {
       wake.length = spray.length = 0
@@ -394,6 +615,7 @@ export function campusLife(scene, land, software) {
         }
       }
     }
+    drawOdmLines(player, t)
     // 800 辆停靠单车：全部由 InstancedMesh 画轻量版；最近几辆再换成精细车模。
     // 被骑走的车两者都不在这里画，骑行者会用同一套精细车模。
     detailedBikes.clear()

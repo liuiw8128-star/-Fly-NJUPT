@@ -6,6 +6,7 @@ import { Vector3, MathUtils } from '../vendor/three.js'
 import { activities } from './students.js'
 import { ease, stepLength } from './gait.js'
 import { nearestParkedBike } from './bikes.js'
+import { createOdm } from './odm.js'
 const durations = { wave: 2.45, cheer: 1.64 }
 const slideSeconds = 0.84
 const speeds = { walk: 1.42, brisk: 2.22, jog: 3.36, crouch: 1.02, quiet: 0.82 }
@@ -76,8 +77,22 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     chased = null
   const menu = actionMenu(chooseMotion)
   const platforms = platformMotion(land)
+  const odm = createOdm({ land, life, platforms })
+  const odmLook = { ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: 0 }
+  function odmView() {
+    const cp = cos(pitch)
+    odmLook.ox = cam.position.x
+    odmLook.oy = cam.position.y
+    odmLook.oz = cam.position.z
+    odmLook.dx = sin(yaw) * cp
+    odmLook.dy = sin(pitch)
+    odmLook.dz = cos(yaw) * cp
+    return odmLook
+  }
   let normalHint = '',
     touchJump = false
+  let odmNotice = '',
+    odmNoticeTime = 0
   function tryJump() {
     const p = person
     if (
@@ -202,6 +217,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   }
   function resetMotion(p) {
     if (p.swimming) leaveSwimming(p, true)
+    if (p.odm?.equipped) odm.cancel(p, { dropIt: true, restore: true })
     if (p.airborne) platforms.abandon(p)
     p.eyeView = null
     p.travelYaw = p.a
@@ -308,6 +324,10 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   }
   function startSwimming(p) {
     if (!p || p.swimming || p.kind === 2) return false
+    if (p.odm?.equipped) {
+      odm.cancel(p, { dropIt: false, restore: true })
+      p.odm = null
+    }
     p.swimming = true
     p.submerged = false
     p.swimDepth = 0.16
@@ -464,6 +484,92 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
             : '跑步'
     $('run').setAttribute('aria-pressed', String(swimming ? false : running))
     $('run').title = swimming ? 'V 切换泳姿' : person.kind === 2 ? '切换骑行速度' : 'V 切换跑步'
+    syncOdmHud(person)
+  }
+  function syncOdmHud(p) {
+    const o = p?.odm,
+      active = state === 'walk' && !!o?.equipped
+    layer.classList.toggle('odm', active)
+    layer.classList.toggle('odmBoosting', active && o.mode === 'reel')
+    const status = $('odmStatus'),
+      reticle = $('odmReticle')
+    if (!status) return
+    status.hidden = !active
+    reticle.hidden = !active
+    if (!active) return
+    const stateText =
+      o.mode === 'shoot'
+        ? '双索齐发…'
+        : o.mode === 'hooked'
+          ? o.targetKind === 'person'
+            ? '已钩住同学 ' + (o.target.id + 1).toString().padStart(2, '0')
+            : o.targetKind === 'bike'
+              ? '已钩住滴滴青桔'
+              : '已钩住' + (o.anchor?.label || '锚点') + ' · 右键收束'
+          : o.mode === 'reel'
+            ? '收束飞跃中…'
+            : o.mode === 'reelTarget'
+              ? '收线拉回中…'
+              : o.mode === 'cling'
+                ? '贴墙待发…'
+                : o.mode === 'miss'
+                  ? '钩索落空 · 重新瞄准'
+                  : o.aim
+                    ? '准星 · ' + o.aim.label
+                    : '待发 · 右键射出钩索'
+    const text = $('odmState')
+    if (text.textContent !== stateText) text.textContent = stateText
+    status.dataset.phase = o.mode
+    reticle.dataset.lock = o.mode === 'hooked' ? 'locked' : (o.aim?.kind || 'none')
+  }
+  function toggleOdm() {
+    if (state !== 'walk' || !person) return
+    const p = person
+    if (p.kind === 2) {
+      odmNotice = '先下车，再按 R 装备立体机动装置'
+      odmNoticeTime = 2.2
+      elapsed = 0
+      return
+    }
+    if (p.swimming) {
+      odmNotice = '上岸后再按 R 装备立体机动装置'
+      odmNoticeTime = 2.2
+      elapsed = 0
+      return
+    }
+    menu.close()
+    if (p.odm?.equipped) {
+      odm.cancel(p, { dropIt: true, restore: true })
+      p.odm = null
+      elapsed = 0
+      normalHint = '已卸下立体机动装置 · 按 R 重新装备'
+      layer.classList.remove('odmBoosting')
+      camera.reset()
+      updateButtons()
+      return
+    }
+    fight.reset()
+    p.slide = null
+    p.act = ''
+    p.fade = p.actTime = 0
+    p.low = p.quiet = 0
+    odm.toggle(p)
+    // 第一人称看不到背上的刀箱和腰间的气瓶，装备时先切第三人称。
+    first = false
+    pendingYaw = pendingPitch = 0
+    elapsed = 0
+    normalHint = '立体机动已装备 · 右键 发射钩索'
+    camera.reset()
+    updateButtons()
+  }
+  function fireOdm() {
+    if (!person?.odm?.equipped || person.kind === 2 || person.swimming) return false
+    const ok = odm.fire(person, odmView())
+    if (ok) {
+      elapsed = 0
+      syncOdmHud(person)
+    }
+    return ok
   }
   function select(p) {
     release()
@@ -609,6 +715,11 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     const mouse = e.pointerType === 'mouse'
     if (mouse && e.altKey) return
     if (e.button === 2 && person.kind !== 2) {
+      if (person.odm?.equipped) {
+        e.preventDefault()
+        fireOdm()
+        return
+      }
       mouseGuard = e.pointerId
       if (document.pointerLockElement !== layer) layer.setPointerCapture(mouseGuard)
       fight.input('guard', true)
@@ -733,6 +844,10 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       return
     }
     if (state !== 'walk') return
+    if (k === 'KeyR') {
+      if (!e.repeat) toggleOdm()
+      return
+    }
     if (k === 'KeyF') {
       if (!e.repeat) toggleBike()
       return
@@ -1045,8 +1160,12 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     p.swimEffort += clamp((speedNow > 0.3 ? 1 : 0.28) - p.swimEffort, -dt * 4, dt * 4)
   }
   function move(dt) {
-    const p = person,
-      bike = p.kind === 2,
+    const p = person
+    if (p.odm?.equipped) odm.update(p, dt, odmView())
+    const odmBusy =
+      !!p.odm?.equipped &&
+      (p.odm.mode === 'reel' || p.odm.mode === 'reelTarget' || p.odm.mode === 'cling')
+    const bike = p.kind === 2,
       swimming = !!p.swimming
     const forward = clamp(
       y + down('KeyW') + down('ArrowUp') - down('KeyS') - down('ArrowDown'),
@@ -1080,7 +1199,12 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       oldZ = p.z
     const dx = (sin(yaw) * forward - cos(yaw) * side) * rate
     const dz = (cos(yaw) * forward + sin(yaw) * side) * rate
-    if (swimming) {
+    if (odmBusy) {
+      velocity = vx = vz = 0
+      p.act = ''
+      p.low = p.quiet = 0
+      p.slide = null
+    } else if (swimming) {
       swimMove(p, dt, forward, side, shift)
     } else if (bike) {
       const steps = max(1, Math.ceil((hypot(dx, dz) * dt) / 0.21)),
@@ -1123,6 +1247,10 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     }
     p.gaitSpeed += clamp(velocity - p.gaitSpeed, -dt * 15, dt * 15)
     elapsed += dt
+    if (odmNoticeTime > 0) {
+      odmNoticeTime -= dt
+      if (odmNoticeTime <= 0) odmNotice = ''
+    }
     const air = !!p.airborne
     const nearbyBike =
       !air && !bike && !p.swimming ? nearestParkedBike(p.x, p.z, p.y || 0) : null
@@ -1139,17 +1267,21 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
         ? 'WASD 潜游 · Shift 下潜 · 空格 上浮 · V 换泳姿'
         : SWIM_LABELS[p.swimStroke || 0] + ' · WASD 游动 · V 换泳姿 · Shift 下潜 · 空格 上浮'
       : ''
-    const heightText = air
-      ? '高度 ' +
-        p.y.toFixed(1) +
-        ' m' +
-        (p.jumpCount < 2 ? (touchJump ? ' · 再点跳跃' : ' · 空格二段跳') : '')
-      : swimHint || bikeHint || normalHint
+    const odmHint = p.odm?.equipped ? odm.hint(p) : ''
+    const heightText =
+      odmHint ||
+      odmNotice ||
+      (air
+        ? '高度 ' +
+          p.y.toFixed(1) +
+          ' m' +
+          (p.jumpCount < 2 ? (touchJump ? ' · 再点跳跃' : ' · 空格二段跳') : '')
+        : swimHint || bikeHint || normalHint)
     if ($('walkHint').textContent !== heightText) $('walkHint').textContent = heightText
     $('walkHint').hidden =
       menu.open ||
-      (!air && !bikeHint && !swimHint && (elapsed > 7 || !!p.act || !!p.slide || fight.busy))
-    const text =
+      (!air && !bikeHint && !swimHint && !odmHint && !odmNotice && (elapsed > 7 || !!p.act || !!p.slide || fight.busy))
+    let text =
       (first ? '第一人称' : '第三人称') +
       ' · ' +
       (air
@@ -1183,7 +1315,10 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
                     : sprint && p.run > 0.5
                       ? '跑步'
                       : labels[style])
+    const odmLabel = p.odm?.equipped ? odm.label(p) : ''
+    if (odmLabel) text = (first ? '第一人称' : '第三人称') + ' · ' + odmLabel
     if ($('action').textContent !== text) $('action').textContent = text
+    syncOdmHud(p)
   }
   function frame(dt, refresh, realDt = dt) {
     if (state === 'choose' && !dirty && !refresh) return false
@@ -1253,6 +1388,10 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   function mountBike(bike) {
     if (state !== 'walk' || !person || person.kind === 2) return false
     const p = person
+    if (p.odm?.equipped) {
+      odm.cancel(p, { dropIt: true, restore: true })
+      p.odm = null
+    }
     release()
     fight.reset()
     resetMotion(p)

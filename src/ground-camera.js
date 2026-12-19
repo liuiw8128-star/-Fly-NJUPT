@@ -28,7 +28,8 @@ export function groundCamera(cam, land, reduced) {
   }
   function follow(p, dt, first, yaw, pitch) {
     const bike = p.kind === 2,
-      swim = !!p.swimming
+      swim = !!p.swimming,
+      odmFly = !!p.odm?.equipped && p.odm.mode === 'reel'
     const jump = p.act === 'jump'
     const showAction = !first && !bike && p.act && !jump
     if (first !== lastFirst) {
@@ -46,7 +47,17 @@ export function groundCamera(cam, land, reduced) {
     const level = p.y || 0
     const landing =
       jump && !p.airborne ? Math.sin(Math.PI * min(1, p.landTime / 0.29)) ** 2 * p.landStrength : 0
-    const eye = swim ? (first ? 0.22 : 0.16) : bike ? 1.84 : first ? 1.69 : 1.37 - framing * 0.34
+    const eye = swim
+      ? first
+        ? 0.22
+        : 0.16
+      : bike
+        ? 1.84
+        : first
+          ? 1.69
+          : odmFly
+            ? 1.12
+            : 1.37 - framing * 0.34
     const nod =
       reduced || bike || !first || jump
         ? 0
@@ -55,7 +66,7 @@ export function groundCamera(cam, land, reduced) {
           (0.009 + 0.005 * p.run) *
           cos(2 * p.phase - 0.52 - 1.22 * p.run)
     let tilt = pitch
-    const fov = cam.aspect < 1 ? 82 : first || bike || swim ? 70 : 62
+    const fov = (cam.aspect < 1 ? 82 : first || bike || swim ? 70 : 62) + (odmFly ? (cam.aspect < 1 ? 5 : 8) : 0)
     cam.fov = fov - framing * (cam.aspect < 1 ? 10 : 7)
     if (first) {
       cam.position.set(
@@ -70,7 +81,7 @@ export function groundCamera(cam, land, reduced) {
       const rightX = -cos(yaw),
         rightZ = sin(yaw)
       // 镜头沿角色中轴后退，水平旋转时角色始终在屏幕中央。
-      const distance = swim ? 3.9 : bike ? 5.3 : 4.26 - framing * 0.66
+      const distance = swim ? 3.9 : bike ? 5.3 : odmFly ? 5.05 : 4.26 - framing * 0.66
       // 仰视时相机不钻入地面，人物仍保留在构图内。
       const vertical = min(tilt, Math.asin(clamp((height - 0.32) / distance, 0, 1)))
       const dx = -sin(yaw) * cos(vertical) * distance
@@ -84,7 +95,8 @@ export function groundCamera(cam, land, reduced) {
       cam.position.set(p.x + dx * ratio, level + height + dy * ratio, p.z + dz * ratio)
     }
     reset = false
-    cam.rotation.set(tilt, yaw - PI, 0, 'YXZ')
+    const cameraRoll = odmFly && !reduced ? 0.03 * Math.sin((p.odm.clock || 0) * 8.35) : 0
+    cam.rotation.set(tilt, yaw - PI, cameraRoll, 'YXZ')
     if (first && !bike) {
       p.eyeView ??= {}
       Object.assign(p.eyeView, { yaw, pitch: tilt, aspect: cam.aspect, fov: cam.fov })
