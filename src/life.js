@@ -1,5 +1,7 @@
+import { createRig, animateRig } from './rig.js'
 import { closeModels } from './people.js'
 import { population } from './students.js'
+import { createPose, samplePose } from './gait.js'
 import * as T from '../vendor/three.js'
 const { sin, cos, PI, hypot } = Math,
   tau = PI * 2
@@ -46,6 +48,34 @@ export function campusLife(scene, land, software) {
     }
     const ct = cos(tilt),
       st = sin(tilt)
+    if (basis) {
+      const m = basis
+      const px = x + m[0] * u + m[4] * y + m[8] * v,
+        py = height + m[1] * u + m[5] * y + m[9] * v,
+        pz = z + m[2] * u + m[6] * y + m[10] * v
+      const dx = m[4] * ct + m[8] * st,
+        dy = m[5] * ct + m[9] * st,
+        dz = m[6] * ct + m[10] * st
+      const fx = m[8] * ct - m[4] * st,
+        fy = m[9] * ct - m[5] * st,
+        fz = m[10] * ct - m[6] * st
+      const lx = 0.21 * m[1] - 0.145 * m[0] + 0.101 * m[2],
+        ly = 0.21 * dy - 0.145 * dx + 0.101 * dz,
+        lz = 0.21 * fy - 0.145 * fx + 0.101 * fz
+      for (let j = 0; j < p.length; j += 3) {
+        const r = p[j] * w,
+          t = p[j + 1] * h,
+          f = p[j + 2] * d
+        xyz[ptr] = px + m[0] * r + dx * t + fx * f
+        xyz[ptr + 1] = py + m[1] * r + dy * t + fy * f
+        xyz[ptr + 2] = pz + m[2] * r + dz * t + fz * f
+        const k = 0.76 + lx * n[j] + ly * n[j + 1] + lz * n[j + 2]
+        rgb[ptr++] = color.r * k
+        rgb[ptr++] = color.g * k
+        rgb[ptr++] = color.b * k
+      }
+      return
+    }
     for (let j = 0; j < p.length; j += 3) {
       const U = u + p[j] * w,
         V = v + p[j + 2] * d * ct + p[j + 1] * h * st
@@ -61,28 +91,54 @@ export function campusLife(scene, land, software) {
     }
   }
   const ring = new T.TorusGeometry(0.355, 0.044, 3, 12).rotateY(PI / 2).toNonIndexed()
-  const close = closeModels(part, cube, oval)
+  // 各部位绕角色自身的竖轴转动，换坐标系即可，沿用原来的单批次顶点缓冲。
+  const rig = createRig(),
+    matrix = new T.Matrix4(),
+    worldRot = new T.Quaternion()
+  const up = new T.Vector3(0, 1, 0)
+  let basis = null,
+    baseX,
+    baseZ,
+    heading,
+    rightX,
+    rightZ,
+    height = 0
+  function pivot(point, rotation) {
+    if (!point) {
+      basis = null
+      origin(baseX, baseZ, heading)
+      return
+    }
+    x = baseX + point.x * rightX + point.z * rightZ
+    z = baseZ - point.x * rightZ + point.z * rightX
+    height = point.y
+    worldRot.setFromAxisAngle(up, heading).multiply(rotation)
+    basis = matrix.makeRotationFromQuaternion(worldRot).elements
+  }
+  const close = closeModels(part, cube, oval, pivot)
+  const pose = createPose()
   const ink = 0x20304b
-  function human(
-    X,
-    Z,
-    a,
-    i,
-    phase,
-    kind,
-    dist,
-    shirt = coats[i % 8],
-    running = false,
-    still = false,
-    high = false,
-  ) {
-    origin(X, Z, a)
-    if (high) return close(i, phase, kind, shirt, running, still, dist < 10)
-    let cycle = kind === 2,
-      run = running || kind === 1 || kind === 3,
-      k = sin(phase),
-      b = cycle ? 0.15 : Math.abs(k) * (run ? 0.13 : 0.046)
-    if (dist > (software ? 52 : 78)) {
+  function human(p, high, time, eye = null) {
+    const { x: X, z: Z, a, id: i, phase, kind, dist, shirt = coats[i % 8], run, step, weight } = p
+    if (eye) origin(eye.x, eye.z, p.eyeView.yaw)
+    else origin(X, Z, a)
+    const cycle = kind === 2,
+      far = !eye && dist > (software ? 52 : 78)
+    if (!cycle && !far) samplePose(pose, phase, step, run, weight, p.quiet)
+    if (high) {
+      baseX = x
+      baseZ = z
+      heading = eye ? p.eyeView.yaw : a
+      rightX = c
+      rightZ = s
+      if (!cycle) animateRig(rig, p, pose, time)
+      rig.aboveGround = p.airborne ? Math.max(0, p.y - p.shadowY) : 0
+      close(i, phase, kind, shirt, pose, dist < 10, cycle ? null : rig, eye ? p : null, eye?.y)
+      pivot()
+      return
+    }
+    const b = cycle ? 0.15 : far ? -0.03 * weight * cos(2 * phase) : pose.height - 0.9
+    if (far) {
       part(0, 0.5, 0, 0.34, 0.94, 0.28, ink)
       part(0, 1.19 + b, 0, 0.58, 0.7, 0.36, shirt)
       part(0, 1.73 + b, 0, 0.39, 0.42, 0.39, i % 3 ? 0x433538 : 0xa17454)
@@ -106,48 +162,74 @@ export function campusLife(scene, land, software) {
             cycle ? 0.34 : 0,
           )
       }
-      if (kind !== 1 && kind !== 3) part(0, 1.09 + b, cycle ? -0.26 : -0.32, 0.31, 0.19, 0.07, 0x536687)
+      if (kind !== 1 && kind !== 3)
+        part(0, 1.09 + b, cycle ? -0.26 : -0.32, 0.31, 0.19, 0.07, 0x536687)
       if (i % 4 === 2) part(0, 1.815 + b, face - 0.22, 0.17, 0.29, 0.24, 0x352d34, oval)
     }
     part(0, 0.03, 0, 0.95, 0.036, cycle ? 1.95 : 0.7, 0x617779, oval)
-    part(0, 1.14 + b, cycle ? 0.12 : 0, 0.5, 0.66, 0.34, shirt, cube, cycle ? 0.34 : run ? 0.19 : 0)
+    part(0, 1.14 + b, cycle ? 0.12 : 0, 0.5, 0.66, 0.34, shirt, cube, cycle ? 0.34 : pose.lean)
     part(0, 1.67 + b, cycle ? 0.22 : 0.04, 0.4, 0.45, 0.42, 0xffc497, oval)
     part(0, 1.82 + b, cycle ? 0.19 : 0, 0.45, 0.3, 0.46, i % 4 ? 0x352d34 : 0x85583d, oval)
     if (kind !== 1 && kind !== 3) part(0, 1.16 + b, cycle ? -0.14 : -0.2, 0.4, 0.51, 0.22, ink)
-    for (let side of [-1, 1]) {
-      let swing = side * k * (run ? 0.8 : 0.48)
+    for (const leg of pose.legs) {
+      const side = leg.side
+      if (cycle) {
+        const swing = side * sin(phase) * 0.48
+        part(0.15 * side, 0.48 + b, 0.11, 0.185, 0.83, 0.2, ink, cube, -0.23 - swing * 0.5)
+        part(0.312 * side, 1.1 + b, 0.36, 0.146, 0.62, 0.17, shirt, cube, -0.94)
+        part(
+          0.15 * side,
+          0.41 + 0.15 * side * cos(phase),
+          0.07 + swing * 0.27,
+          0.21,
+          0.14,
+          0.31,
+          0xfbf6ed,
+        )
+        part(0, 0.39, 0.64 * side, 1, 1, 1, 0x1e3346, ring)
+        continue
+      }
+      const { hip, kneeY, kneeZ, ankle, step: foot, upper, lower } = leg
+      const thigh = pose.height + leg.drop,
+        x = 0.115 * side
       part(
-        0.15 * side,
-        0.48 + b,
-        cycle ? 0.11 : swing * 0.35,
-        0.185,
-        0.83,
-        0.2,
+        x,
+        (thigh + kneeY) / 2,
+        (hip + kneeZ) / 2,
+        0.184,
+        0.47,
+        0.18,
         ink,
         cube,
-        cycle ? -0.23 - swing * 0.5 : -swing,
+        Math.atan2(hip - kneeZ, thigh - kneeY),
       )
       part(
-        0.312 * side,
-        1.1 + b,
-        cycle ? 0.36 : -swing * 0.32,
-        0.146,
-        0.62,
-        0.17,
+        x,
+        (kneeY + ankle) / 2,
+        (kneeZ + foot) / 2,
+        0.15,
+        0.46,
+        0.15,
+        ink,
+        cube,
+        Math.atan2(kneeZ - foot, kneeY - ankle),
+      )
+      part(x, leg.shoeY, leg.shoeZ, 0.19, 0.14, 0.3, 0xfbf6ed, cube, leg.angle)
+      const arm = 0.292 * side,
+        elbow = 1.34 + b - 0.28 * cos(upper),
+        z = 0.28 * sin(upper)
+      part(arm, elbow + 0.14 * cos(upper), z * 0.5, 0.146, 0.32, 0.17, shirt, cube, -upper)
+      part(
+        arm,
+        elbow - 0.13 * cos(lower),
+        z + 0.13 * sin(lower),
+        0.13,
+        0.31,
+        0.13,
         shirt,
         cube,
-        cycle ? -0.94 : swing,
+        -lower,
       )
-      part(
-        0.15 * side,
-        cycle ? 0.41 + 0.15 * side * cos(phase) : 0.115 + b,
-        0.07 + swing * (cycle ? 0.27 : 0.74),
-        0.21,
-        0.14,
-        0.31,
-        0xfbf6ed,
-      )
-      if (cycle) part(0, 0.39, 0.64 * side, 1, 1, 1, 0x1e3346, ring)
     }
     if (cycle) {
       part(0, 0.58, 0, 0.13, 0.13, 1.26, 0xf9b52d)
@@ -219,43 +301,49 @@ export function campusLife(scene, land, software) {
       )
     }
     visible.length = 0
+    // 前景只在玩家主动选择第一人称时绘制，第三人称被墙挡住时不切换视角。
+    if (
+      player?.eyeView &&
+      player === skip &&
+      player.kind !== 2 &&
+      (player.fightPose || player.slide || player.act === 'jump')
+    )
+      human(player, true, t, pos)
     for (const p of crowd.students) {
       if (p === skip) continue
-      p.dist = hypot(pos.x - p.x, pos.z - p.z, pos.y - 1.6)
+      p.dist = hypot(pos.x - p.x, pos.z - p.z, pos.y - 1.6 - (p.y || 0))
       if (p.dist >= (software ? 162 : 207)) continue
-      if (player && p !== player) {
-        // 跟拍时留出从相机到玩家的视线，避免路人贴住镜头。
-        if (p.dist < 1.22) continue
-        const X = player.x - pos.x,
-          Z = player.z - pos.z
-        const a = Math.min(
-          1,
-          Math.max(0, ((p.x - pos.x) * X + (p.z - pos.z) * Z) / (X * X + Z * Z + 0.001)),
-        )
-        if (hypot(p.x - pos.x - a * X, p.z - pos.z - a * Z) < 0.75) continue
-      }
+      // 路人靠近时仍保留模型。玩家与对手的间距由移动系统处理。
       visible.push(p)
     }
-    visible.sort((a, b) => a.dist - b.dist)
+    const priority = (p) =>
+      p === player || p.engaged ? 3 : p.reaction === 'help' ? 2 : p.reaction && p.dist < 14 ? 1 : 0
+    visible.sort((a, b) => priority(b) - priority(a) || a.dist - b.dist)
     for (let i = 0; i < visible.length; i++) {
       const p = visible[i]
       if (ptr / 3 > cap - 6500) {
         visible.length = i
         break
       }
+      const begin = ptr
       human(
-        p.x,
-        p.z,
-        p.a,
-        p.id,
-        p.phase,
-        p.kind,
-        p.dist,
-        p.shirt,
-        p.running,
-        p.parked && !p.moving,
-        p === player || (i < (software ? 7 : 13) && p.dist < (software ? 17 : 25)),
+        p,
+        p.engaged ||
+          p === player ||
+          p.reaction === 'help' ||
+          (i < (software ? 9 : 15) && p.dist < (software ? 17 : 25)),
+        t,
       )
+      // 仅升高角色模型。第一人称前景用相机的世界坐标，不能重复升高。
+      if (p.y) for (let j = begin + 1; j < ptr; j += 3) xyz[j] += p.y
+      if (p.hitFlash > 0 && gentle) {
+        const k = 0.47 * Math.min(1, p.hitFlash / 0.16)
+        for (let j = begin; j < ptr; j += 3) {
+          rgb[j] += k * (1 - rgb[j])
+          rgb[j + 1] *= 1 - k * 0.72
+          rgb[j + 2] *= 1 - k * 0.83
+        }
+      }
     }
     for (let i = 0; i < 2; i++) {
       let p = (t * 7.3 + 125 * i) % 260,
