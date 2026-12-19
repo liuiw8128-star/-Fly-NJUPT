@@ -27,7 +27,8 @@ const paths = {
   pause: 'M7.5 5V19M16.5 5V19',
   pin: 'M19 10C19 16 12 21 12 21S5 16 5 10A7 7 0 0 1 19 10Z M14.3 10A2.3 2.3 0 1 0 9.7 10 2.3 2.3 0 1 0 14.3 10',
   height: 'M3 20H21 M4 16L12 4 20 16 M10 13L12 10 14 13',
-  speed: 'M3.4 18A10 10 0 1 1 20.6 18 M12 14 17 9 M13.3 14A1.3 1.3 0 1 0 10.7 14 1.3 1.3 0 1 0 13.3 14',
+  speed:
+    'M3.4 18A10 10 0 1 1 20.6 18 M12 14 17 9 M13.3 14A1.3 1.3 0 1 0 10.7 14 1.3 1.3 0 1 0 13.3 14',
   fast: 'M5 13L12 6 19 13 M5 19L12 12 19 19',
   hold: 'M5 7H19M5 17H19 M12 3V7M12 17V21M8 12H16',
   play: 'M6 4L20 12 6 20Z',
@@ -214,7 +215,8 @@ function award(label, value) {
 function stunt(force = 0, reverse = false) {
   if (!active || paused || trick || returning) return
   if (hover) hold(false)
-  spinSide = force || (dragX + pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft') < 0 ? -1 : 1)
+  spinSide =
+    force || (dragX + pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft') < 0 ? -1 : 1)
   trick = reverse || (!force && (dragY > 0.53 || pressed('KeyW', 'ArrowUp'))) ? '回旋' : '侧翻'
   elapsed = rotation = spin = 0
   if (fp) toast(trick === '回旋' ? '回旋转向' : '侧翻')
@@ -661,7 +663,10 @@ const categories = [
       '青教公寓',
     ],
   ],
-  ['文体', ['体育馆', '训练馆', '青春剧场', '北网球场', '北篮球场', '南网球场', '南篮球场', '手球场']],
+  [
+    '文体',
+    ['体育馆', '训练馆', '青春剧场', '北网球场', '北篮球场', '南网球场', '南篮球场', '手球场'],
+  ],
   [
     '生活',
     [
@@ -881,7 +886,11 @@ function updateHUD() {
   }
   const [[rx, rz], [ex, ez]] = eastRoad
   const dRoad = ((pos.x - rx) * (ex - rx) + (pos.z - rz) * (ez - rz)) / Math.hypot(ex - rx, ez - rz)
-  if (dRoad > -14 && dRoad < 56 && Math.abs((pos.x - rx) * (ez - rz) - (pos.z - rz) * (ex - rx)) < 450)
+  if (
+    dRoad > -14 &&
+    dRoad < 56 &&
+    Math.abs((pos.x - rx) * (ez - rz) - (pos.z - rz) * (ex - rx)) < 450
+  )
     title = '东门路口'
   $('place').textContent = previewName || title
 }
@@ -903,7 +912,8 @@ function moving(e) {
   dragX = x / len
   dragY = y / len
   if (stick)
-    $('stick').firstElementChild.style.transform = 'translate(' + dragX * r + 'px,' + -dragY * r + 'px)'
+    $('stick').firstElementChild.style.transform =
+      'translate(' + dragX * r + 'px,' + -dragY * r + 'px)'
 }
 for (let el of [$('stick'), canvas]) {
   el.onpointerdown = (e) => {
@@ -981,8 +991,14 @@ const controls = [
 ]
 addEventListener('keydown', (e) => {
   let k = e.code
-  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.metaKey || e.altKey) return
+  // 只有步行视角接收 Ctrl 移动组合，保留其他模式和浏览器快捷键。
+  if (e.ctrlKey) {
+    if (walk.active && !walk.picking && walk.person?.kind !== 2) walk.key(e)
+    return
+  }
   if (walk.active) {
+    if (!e.repeat && k === 'KeyM') setSound()
     if (!e.repeat && k === 'KeyF') setSnow(!snow)
     if (!e.repeat && k === 'KeyT') setTime()
     walk.key(e)
@@ -1040,7 +1056,9 @@ addEventListener('keydown', (e) => {
     jump(0, true)
   }
 })
-addEventListener('keyup', (e) => keys.delete(e.code))
+addEventListener('keyup', (e) => {
+  keys.delete(e.code)
+})
 addEventListener('blur', () => {
   clearInput()
   if (walk.active) {
@@ -1146,7 +1164,13 @@ function simulate(dt) {
   thrust = smooth(thrust, boost ? 1 : 0, boost ? 4.2 : 2.55, dt)
   // 俯冲积累少量速度，拉升或收杆后逐渐消散。
   energy = smooth(energy, hover ? 0 : clamp(-vert / m.lift, -0.6, 1), hover ? 6 : 1.55, dt)
-  let speed = hover ? 0 : nitro > 0 ? m.dash * 1.32 : boost ? m.dash : m.cruise * (1 + 0.27 * energy)
+  let speed = hover
+    ? 0
+    : nitro > 0
+      ? m.dash * 1.32
+      : boost
+        ? m.dash
+        : m.cruise * (1 + 0.27 * energy)
   v = smooth(v, speed, hover ? 9.2 : boost ? 3.25 : v > speed ? 1.98 : 3.36, dt)
   if (v < 0.025) v = 0
   // 在边界前预留转弯半径，持续朝校内转到顺向后交还控制。
@@ -1193,7 +1217,11 @@ function simulate(dt) {
       const sec = (span * j) / n,
         arc = turn * sec * 0.5,
         dist = drive * sec * (Math.abs(arc) < 0.001 ? 1 : sin(arc) / arc)
-      const h = land.floor(pos.x + sin(heading + arc) * dist, pos.z - cos(heading + arc) * dist, pos.y)
+      const h = land.floor(
+        pos.x + sin(heading + arc) * dist,
+        pos.z - cos(heading + arc) * dist,
+        pos.y,
+      )
       const deficit = h + clearance - pos.y
       if (deficit > 0) {
         lift = Math.max(lift, deficit / Math.max(0.12, sec * 0.76))
@@ -1284,7 +1312,10 @@ function follow(dt) {
     let dist =
       clamp(1.44 / cam.aspect, 1, 1.86) * (16.5 + v * 0.018 + amount * 1.4) * (1 + courtTilt * 0.58)
     let elev =
-      (innerHeight <= 530 && !active ? 0.414 : 0.456) - look + 0.258 * previewTilt + 0.849 * courtTilt
+      (innerHeight <= 530 && !active ? 0.414 : 0.456) -
+      look +
+      0.258 * previewTilt +
+      0.849 * courtTilt
     const tilt = clamp(elev + polar, -0.4, 1.565) - elev
     elev += tilt
     angle -= tilt
@@ -1383,6 +1414,7 @@ const walk = groundMode({
   life,
   keys,
   reduced,
+  audio: () => (sound ? audio : null),
   enter() {
     clearInput()
     plane.visible = false
@@ -1405,13 +1437,15 @@ function explore(dt) {
     lowPower = !walk.picking
     resize()
   }
-  if (!walk.frame(dt, resetWeather)) return
+  const realDt = dt
+  dt = walk.scaleTime(dt)
   if (!walk.picking) extraTime += dt
   const time = t + extraTime
+  life.crowd.update(time)
+  if (!walk.frame(dt, resetWeather, realDt)) return
   light = smooth(light, Number(dusk), 2.65, dt)
   land.atmosphere(time, light)
   land.breeze(time, cam.position.x, cam.position.z)
-  life.crowd.update(time)
   life(time, dt, cam.position, 0, 0, light, snow, true, walk.skip, walk.person)
   flakes(snow, time, cam)
   paint()

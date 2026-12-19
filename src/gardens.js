@@ -131,7 +131,7 @@ export function gardens({ emit, ico, geo, box, cyl, sign, blocks, roadGap, mater
       else cluster(x, h, 1261.4 + width * t, 0.69, col, 9)
     }
     if (j % 2 === 0)
-      blocks.push({ x, z: 1261.51 + width / 2, w: 1.64, d: width, y: 0.88, a: 0, lower: 0 })
+      blocks.push({ x, z: 1261.51 + width / 2, w: 1.64, d: width, y: 0.88, a: 0, planter: true, lower: 0 })
   }
   for (const s of sides) {
     for (const k of [0, 1, 2]) {
@@ -140,7 +140,7 @@ export function gardens({ emit, ico, geo, box, cyl, sign, blocks, roadGap, mater
       cyl(x, 0.29, z, 0.93, 0.54, '#dbd1c0', 12, 1)
       cyl(x, 0.59, z, 1, 0.109, sand, 12)
       cluster(x, 0.86, z, 1.04, k % 2 ? gold : violet, 15)
-      blocks.push({ x, z, w: 1.65, d: 1.65, y: 1.43, a: 0, lower: 0 })
+      blocks.push({ x, z, w: 1.65, d: 1.65, y: 1.43, a: 0, planter: true, lower: 0 })
     }
     for (const x of [480 + s * 17.28, 480 + s * 11.26]) {
       const z = 1271.8
@@ -158,7 +158,7 @@ export function gardens({ emit, ico, geo, box, cyl, sign, blocks, roadGap, mater
       box(x, 0.136, z, 1.96, 0.269, b - a, '#c6bfad', -0.0118)
       box(x, 0.28, z, 2.05, 0.075, b - a + 0.04, sand, -0.0118)
       box(x, 0.343, z, 1.84, 0.062, b - a - 0.25, '#527941', -0.0118)
-      blocks.push({ x, z, a: -0.0118, w: 1.96, d: b - a, y: 0.77, lower: 0 })
+      blocks.push({ x, z, a: -0.0118, w: 1.96, d: b - a, y: 0.77, planter: true, lower: 0 })
       const count = Math.floor((b - a) / 0.96)
       for (let j = 0; j < count; j++) {
         const Z = a + ((0.5 + j) * (b - a)) / count,

@@ -1363,6 +1363,22 @@ p {
 #onFoot:active {
   cursor: grabbing;
 }
+#onFoot.freeLook, #onFoot.freeLook:active {
+  cursor: default;
+}
+#onFoot.freeLook:not(.thirdView):not(:has(#actionPanel:not([hidden])))::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #ffffffd9;
+  box-shadow: 0 0 0 1px #11304c90, 0 1px 3px #0005;
+  pointer-events: none;
+}
 #walkTop,
 #walkTools {
   position: absolute;
@@ -1501,6 +1517,509 @@ p {
   right: var(--right);
   min-width: 82px;
   height: 46px;
+}
+/* 右下角双滑杆，分别调节跳高和跑速 */
+#walkUI {
+  --pace-width: clamp(214px, 23vw, 272px);
+}
+#paceDock {
+  position: absolute;
+  right: calc(var(--right) + 92px);
+  bottom: var(--bottom);
+  width: var(--pace-width);
+  height: 88px;
+  grid-template-rows: repeat(2, 1fr);
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  column-gap: 8px;
+  padding: 0 8px 0 15px;
+  border: 1px solid #ffffffc2;
+  border-radius: 21px;
+  color: #143c64;
+  font-size: 13px;
+  font-weight: 650;
+  background: #f8fcfff2;
+  box-shadow: var(--shadow);
+  cursor: default;
+}
+#paceDock output {
+  text-align: right;
+  color: #095fcf;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#onFoot #paceDock :is(#resetHeight, #resetPace) {
+  min-height: 28px;
+  width: 28px;
+  padding: 0;
+  border: none;
+  color: #2967b4;
+  background: #e0edff;
+  box-shadow: none;
+}
+:is(#resetHeight, #resetPace) svg {
+  width: 16px;
+  height: 16px;
+}
+:is(#heightSlider, #paceSlider) {
+  --pace-track: linear-gradient(to right, var(--blue) var(--filled), #c6d8ed var(--filled));
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+}
+:is(#heightSlider, #paceSlider)::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--pace-track);
+}
+:is(#heightSlider, #paceSlider)::-moz-range-track {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--pace-track);
+}
+:is(#heightSlider, #paceSlider)::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -6px;
+  width: 18px;
+  height: 18px;
+  background: var(--blue);
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #09326666;
+}
+:is(#heightSlider, #paceSlider)::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: var(--blue);
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #09326666;
+}
+:is(#heightSlider, #paceSlider):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+@media (pointer: fine) and (min-width: 801px) and (max-width: 1280px) and (min-height: 551px) {
+  #walkUI:has(#paceDock:not([hidden])) :is(#walkHint, #fightHint) {
+    left: calc((100% - var(--pace-width) - 92px) / 2);
+  }
+}
+@media (pointer: fine) and (max-width: 1024px) {
+  #paceDock {
+    padding: 0 6px 0 10px;
+    column-gap: 4px;
+  }
+}
+@media (pointer: coarse), (max-width: 800px), (max-height: 550px) {
+  #paceDock {
+    bottom: calc(var(--bottom) + var(--fighterKey, 56px) * 2 + 14px);
+    right: var(--right);
+    width: clamp(118px, calc(43vw - var(--right)), 180px);
+    height: 111px;
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: repeat(2, 26px 27px);
+    padding: 3px 9px 0;
+    text-align: center;
+    font-size: 12px;
+    column-gap: 3px;
+    border-radius: 17px;
+  }
+  #onFoot #paceDock :is(#resetHeight, #resetPace) {
+    width: 24px;
+    min-height: 24px;
+  }
+  :is(#heightSlider, #paceSlider) {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    height: 27px;
+  }
+  #heightSlider {
+    grid-row: 2;
+  }
+  #paceDock output {
+    text-align: center;
+  }
+}
+@media (max-height: 550px) {
+  #paceDock {
+    width: clamp(185px, 34vw, 244px);
+    height: clamp(60px, calc(100dvh - 283px), 78px);
+    padding: 0 7px;
+    column-gap: 5px;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: repeat(2, 1fr);
+    border-radius: 16px;
+  }
+  #paceDock :is(#heightSlider, #paceSlider) {
+    grid-row: auto;
+    grid-column: auto;
+    height: 100%;
+  }
+  #paceDock output {
+    text-align: right;
+  }
+}
+@media (max-height: 345px) {
+  #paceDock {
+    height: 56px;
+    border-radius: 13px;
+  }
+}
+@media (max-width: 675px) and (min-height: 551px) {
+  #walkUI:has(#paceDock:not([hidden])) #walkHint {
+    bottom: calc(var(--bottom) + 128px);
+    left: var(--left);
+    transform: none;
+    width: min(37vw, 176px);
+    padding: 6px 7px;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+  }
+}
+@media (max-width: 675px) and (max-height: 550px) {
+  #walkUI:has(#paceDock:not([hidden])) #walkHint {
+    left: calc(50% - 32px);
+  }
+}
+/* 学生动作 */
+#actionDock {
+  --dockTop: calc(var(--top) + 69px);
+  --dockGap: 54px;
+  --stickSpace: 0px;
+  position: absolute;
+  top: var(--dockTop);
+  left: var(--left);
+  cursor: default;
+}
+#actionToggle i {
+  color: var(--blue);
+}
+#actionToggle kbd {
+  color: #386498;
+  border-color: #467abc42;
+  background: #296cc314;
+}
+#onFoot #actionToggle[aria-expanded='true'],
+#onFoot #actionToggle.isPlaying {
+  color: white;
+  background: #146eea;
+}
+#actionToggle[aria-expanded='true'] :is(i, kbd),
+#actionToggle.isPlaying :is(i, kbd) {
+  color: inherit;
+  border-color: #ffffff70;
+}
+#actionPanel {
+  --spacing: 7px;
+  position: absolute;
+  top: var(--dockGap);
+  width: min(332px, calc(45vw - var(--left)));
+  max-height: calc(100dvh - var(--dockTop) - var(--dockGap) - var(--bottom) - var(--stickSpace));
+  overflow-y: auto;
+  padding: 15px;
+  border-radius: 22px;
+  background: linear-gradient(155deg, #193f68ef, #0b2644f0);
+  border: 1px solid #d3edff59;
+  box-shadow: 0 10px 36px #0f2c5340;
+  backdrop-filter: blur(12px);
+  scrollbar-width: thin;
+  scrollbar-color: #c7e4ff88 transparent;
+}
+#actionPanel,
+#actionPanel * {
+  touch-action: pan-y;
+}
+#actionPanel h3 {
+  margin: 0 0 var(--spacing) 2px;
+  font-size: 14px;
+  line-height: 1.4;
+  letter-spacing: 0.07em;
+}
+#actionPanel #gestureTitle {
+  margin-top: calc(var(--spacing) * 2);
+}
+#actionPanel > div {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spacing);
+}
+#actionPanel #gestureOptions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#onFoot #actionPanel button {
+  position: relative;
+  flex-direction: column;
+  min-height: 63px;
+  padding: 0;
+  gap: 3px;
+  background: #e7f4ff16;
+  border: 1px solid #c1e4ff1a;
+  color: #f8fcff;
+  font-size: 13px;
+  font-weight: 550;
+  box-shadow: none;
+  border-radius: 13px;
+}
+#actionPanel button svg {
+  width: 26px;
+  height: 26px;
+  color: #b8e1ff;
+}
+#onFoot #actionPanel button:hover {
+  background: #d3edff33;
+}
+#onFoot #actionPanel button[aria-pressed='true'] {
+  background: linear-gradient(145deg, #258aff, #0964e3);
+  border-color: #96d6ff96;
+}
+#actionPanel button[aria-pressed='true'] svg {
+  color: white;
+}
+#actionPanel button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 3px;
+  border: solid white;
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+}
+#actionPanel p {
+  margin: calc(var(--spacing) * 1.5) 0 0;
+  color: #c2ddf6;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+}
+#actionDock:has(#actionToggle[aria-expanded='true']) + #walkHint {
+  visibility: hidden;
+}
+#jumpKey {
+  display: none;
+}
+:is(#runTuning, #jumpTuning) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 0 7px;
+  align-items: center;
+  margin: calc(var(--spacing) * 1.5) 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+:is(#runTuning, #jumpTuning) output {
+  min-width: 4.1em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #b9e7ff;
+}
+#actionPanel :is(#runSpeed, #jumpHeight) {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  height: 27px;
+  accent-color: #5cbdff;
+  touch-action: none;
+  cursor: pointer;
+}
+#onFoot #actionPanel :is(#resetRunSpeed, #resetJumpHeight) {
+  flex-direction: row;
+  font-size: 12px;
+  padding: 0 7px;
+  gap: 4px;
+  min-height: 27px;
+  border-radius: 9px;
+}
+#actionPanel :is(#resetRunSpeed, #resetJumpHeight) svg {
+  width: 14px;
+  height: 14px;
+}
+@media (pointer: coarse), (max-width: 800px), (max-height: 550px) {
+  #actionDock {
+    --dockGap: 47px;
+    --dockTop: calc(var(--top) + 69px);
+    --stickSpace: 129px;
+  }
+  #actionPanel {
+    padding: 10px;
+    --spacing: 5px;
+    border-radius: 17px;
+  }
+  #onFoot #actionPanel button {
+    min-height: 54px;
+    font-size: 12px;
+    border-radius: 10px;
+  }
+  #actionPanel button svg {
+    width: 23px;
+    height: 23px;
+  }
+  :is(#runTuning, #jumpTuning) {
+    font-size: 12px;
+    column-gap: 4px;
+  }
+  :is(#resetRunSpeed, #resetJumpHeight) span {
+    display: none;
+  }
+}
+@media (max-width: 590px) and (min-height: 551px) {
+  #actionPanel {
+    width: min(180px, 37vw);
+    padding: 8px;
+  }
+  #actionPanel :is(#gestureOptions, #gaitOptions) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #actionPanel p {
+    text-wrap: balance;
+    font-size: 11px;
+  }
+  #onFoot #actionPanel button {
+    min-height: clamp(40px, 20dvh - 108px, 58px);
+  }
+  :is(#runTuning, #jumpTuning) {
+    grid-template-columns: auto 1fr auto;
+    text-align: center;
+    font-size: 11px;
+    margin-top: var(--spacing);
+  }
+  #actionPanel :is(#runSpeed, #jumpHeight) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 370px) {
+  #walkTools i {
+    display: none;
+  }
+}
+@media (max-width: 590px) and (min-height: 551px) and (max-height: 700px) {
+  #actionPanel {
+    --spacing: 3px;
+    padding: 5px;
+  }
+  #actionPanel h3 {
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  #onFoot #actionPanel button {
+    min-height: clamp(32px, 20dvh - 101px, 56px);
+    gap: 1px;
+    line-height: 1.2;
+  }
+  #actionPanel button svg {
+    width: 19px;
+    height: 19px;
+  }
+  #actionPanel p {
+    line-height: 1.25;
+  }
+}
+@media (max-width: 590px) and (min-height: 551px) and (max-height: 628px) {
+  #onFoot #actionPanel button {
+    flex-direction: row;
+  }
+  #actionPanel button[aria-pressed='true']::after,
+  #actionPanel p {
+    display: none;
+  }
+  #actionPanel button svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (max-height: 550px) {
+  #actionDock {
+    --dockTop: var(--top);
+    --dockGap: 64px;
+    --stickSpace: 105px;
+    padding-left: 152px;
+    pointer-events: none;
+  }
+  #actionPanel {
+    --spacing: 4px;
+    left: 0;
+    pointer-events: auto;
+    padding: 8px;
+  }
+  #actionPanel h3 {
+    font-size: 12px;
+  }
+  #onFoot #actionPanel button {
+    min-height: 38px;
+    gap: 2px;
+  }
+  #actionPanel button svg {
+    width: 19px;
+    height: 19px;
+  }
+  #onFoot #gestureOptions button {
+    flex-direction: row;
+  }
+  #actionPanel p {
+    font-size: 11px;
+  }
+}
+@media (max-height: 450px) {
+  #actionDock {
+    --dockGap: 59px;
+    --stickSpace: 102px;
+  }
+  #actionPanel {
+    --spacing: 3px;
+    padding: 5px;
+  }
+  #actionPanel h3 {
+    line-height: 1.2;
+  }
+  #actionPanel #gestureOptions {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  #onFoot #actionPanel button {
+    flex-direction: column;
+    min-height: clamp(35px, 50dvh - 170px, 56px);
+    font-size: 12px;
+    gap: 0;
+    line-height: 1.2;
+  }
+}
+@media (max-height: 415px) {
+  #actionPanel {
+    --spacing: 2px;
+    padding: 4px;
+    border-radius: 12px;
+  }
+  #actionPanel h3 {
+    font-size: 11px;
+  }
+  #actionPanel p {
+    position: absolute;
+    top: 0;
+    right: 9px;
+    font-size: 10px;
+  }
+}
+@media (max-height: 350px) {
+  #actionPanel h3 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  #actionPanel #gestureOptions {
+    margin-top: 3px;
+  }
+  #actionPanel p {
+    display: none;
+  }
 }
 @media (pointer: coarse), (max-width: 800px), (max-height: 550px) {
   #people,
@@ -1881,5 +2400,211 @@ p {
   #hud #people {
     width: 39px;
     padding: 0;
+  }
+}
+
+/* 徒步对战 */
+#fightUI,
+#fightShade,
+#fightCrowd,
+#fightFX {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#fightShade {
+  opacity: 0;
+  box-shadow:inset 0 0 min(10vw,96px) #61231480;
+  background:radial-gradient(ellipse at var(--hitX,50%) var(--hitY,0%),#a42b126e,transparent 46%);
+}
+#walkUI:has(#fightUI.dueling) #actionDock,
+#walkUI:has(#actionPanel:not([hidden])) #fightHint {
+  display: none;
+}
+#fightStatus,
+#fightHint {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+#fightStatus {
+  flex-direction: column;
+  top: var(--top);
+  width: min(480px, calc(100vw - 360px));
+  gap: 6px;
+}
+#fightHint, #fightMessage, #fightWarning {
+  background:#0c2848dc;
+  border:1px solid #cceaff41;
+  border-radius:20px;
+  box-shadow:var(--shadow);
+}
+#fightMessage,#fightWarning {
+  padding:5px 13px;
+  font-size:13px;
+  white-space:nowrap;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#fightWarning {
+  background:#39241cd9;
+  border-color:#d49d6f9e;
+  color:#ffe2b2;
+}
+#fightHint {
+  bottom: var(--bottom);
+  padding: 7px 15px;
+  gap: 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#walkHint:not([hidden]) ~ #fightUI #fightHint {
+  bottom: calc(var(--bottom) + 44px);
+}
+#fightHint kbd {
+  margin-right: 5px;
+  padding: 2px 4px;
+  color: #a4e4ff;
+}
+.contactDust {
+  position:absolute;
+  width:clamp(60px,12vmin,108px);
+  aspect-ratio:1.5;
+  background:radial-gradient(ellipse at 51% 43%,#fffde5ad,transparent 28%),
+    radial-gradient(ellipse at 25% 60%,#f6ecda66,transparent 23%),
+    radial-gradient(ellipse at 77% 32%,#fffde584,transparent 18%);
+}
+.contactDust.ground {
+  width:clamp(115px,22vmin,225px);
+  aspect-ratio:2;
+  filter:sepia(.35);
+}
+#fightCrowd span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  border: 1px solid #ffffff9e;
+  color: white;
+  background: #203e5dd9;
+  box-shadow: 0 2px 4px #07163044;
+  border-radius: 10px;
+  font: 900 14px Arial, sans-serif;
+}
+#fightCrowd .help {
+  background: #00695aed;
+  border-color: #8fffd0;
+  height: 21px;
+  padding: 0 8px;
+  font: 700 11px 'Microsoft YaHei', sans-serif;
+  white-space: nowrap;
+}
+#fightCrowd .help::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  border: 4px solid transparent;
+  border-bottom: 0;
+  border-top-color: #007662;
+}
+#fightCrowd .flee {
+  background: #ffca49;
+  color: #352b21;
+  border-color: #fff2c6;
+}
+@media (pointer: coarse), (max-width: 800px), (max-height: 550px) {
+  #walkUI {
+    --fighterKey: clamp(44px, 13vw, 56px);
+  }
+  #fightPad {
+    display: grid !important;
+    grid-template-columns: repeat(2, var(--fighterKey));
+    gap: 6px;
+    position: absolute;
+    right: var(--right);
+    bottom: var(--bottom);
+  }
+  #onFoot #fightPad button,
+  #onFoot #jumpKey,
+  #onFoot #walkUI:has(#fightUI:not([hidden])) #run {
+    border-radius: 50%;
+    padding: 0;
+    width: var(--fighterKey);
+    min-width: 0;
+    height: var(--fighterKey);
+    flex-direction: column;
+    gap: 1px;
+    font-size: 12px;
+    line-height: 1.15;
+  }
+  #onFoot #jumpKey,
+  #onFoot #walkUI:has(#fightUI:not([hidden])) #run {
+    right: calc(var(--right) + var(--fighterKey) * 2 + 12px);
+    bottom: calc(var(--bottom) + var(--fighterKey) + 6px);
+  }
+  #onFoot #jumpKey {
+    position: absolute;
+    display: flex;
+    bottom: var(--bottom);
+    color: #095bbb;
+    background: #e1f2ff;
+  }
+  #fightPad button svg,
+  #jumpKey svg {
+    height: 19px;
+    width: 19px;
+  }
+  #onFoot #fightPad [data-fight='punch'] {
+    color: white;
+    background: #136ef0;
+  }
+  #onFoot #fightPad [data-fight='kick'] {
+    background: #d6edff;
+    color: #0058bf;
+  }
+  #onFoot #fightPad button.pressed {
+    background: #0d436e;
+    color: white;
+    transform: scale(0.93);
+  }
+  #fightHint {
+    display: none;
+  }
+  #fightStatus {
+    width: min(410px, calc(100vw - 322px));
+    gap: 4px;
+  }
+  #fightWarning,
+  #fightMessage {
+    font-size: 12px;
+    padding: 4px 9px;
+  }
+}
+@media (max-width: 730px) and (min-height: 551px) {
+  #fightStatus {
+    top: calc(var(--top) + 116px);
+    width: min(350px, calc(100vw - var(--left) - var(--right)));
+  }
+}
+@media (max-width: 730px) and (max-height: 550px) {
+  #fightStatus {
+    width: min(274px, calc(100vw - var(--left) - 275px));
+    left: var(--left);
+    transform: none;
+    top: calc(var(--top) + 59px);
+  }
+}
+@media(max-width:520px) and (max-height:550px){
+  #fightStatus{
+    width:94vw;
+    left:50%;
+    transform:translateX(-50%);
+    top:calc(var(--top) + 110px);
   }
 }

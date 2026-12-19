@@ -1,0 +1,100 @@
+// 水平环绕以角色为轴，俯仰以肩部为轴。用独立的时间步长保持转向响应。
+import { ease } from './gait.js'
+const { sin, cos, min, max, exp, PI, hypot } = Math
+const clamp = (x, lo, hi) => max(lo, min(hi, x))
+const damp = (a, b, rate, dt) => a + (b - a) * (1 - exp(-rate * dt))
+
+export function groundCamera(cam, land, reduced) {
+  let arm = 0,
+    height = 0,
+    framing = 0,
+    reset = true,
+    lastFirst = true
+  const probe = (x, y, z) => land.surfaces.solid(x, z, y - 0.21, y + 0.16, 0.07)
+  // 沿相机臂检测中心和两侧的近裁剪面。受阻时立即收臂，离开墙后缓慢伸回。
+  function safeDistance(p, y, dx, dy, dz, span, rx, rz) {
+    const count = Math.ceil(span / 0.23)
+    const radius = clamp(cam.aspect * 0.13, 0.13, 0.29)
+    for (let j = 1; j <= count; j++) {
+      const k = j / count
+      const x = p.x + dx * k,
+        z = p.z + dz * k,
+        h = y + dy * k
+      const r = radius * min(1, k * span)
+      if (probe(x, h, z) || probe(x - r * rx, h, z - r * rz) || probe(x + r * rx, h, z + r * rz))
+        return max(0, ((j - 1) * span) / count - 0.055)
+    }
+    return span
+  }
+  function follow(p, dt, first, yaw, pitch) {
+    const bike = p.kind === 2
+    const jump = p.act === 'jump'
+    const showAction = !first && !bike && p.act && !jump
+    if (first !== lastFirst) {
+      reset = true
+      lastFirst = first
+    }
+    framing = damp(framing, showAction ? 1 : 0, 11, dt)
+    if (framing < 0.001) framing = 0
+    const seat =
+      p.act === 'sit'
+        ? ease(0.11, 0.71, p.actTime) * (p.reverse ? 1 : 1 - ease(0, 0.56, p.stopAge))
+        : 0
+    const slide = p.slide?.mix || 0
+    const drop = p.low * 0.49 * (1 - slide) + slide * (first ? 0.89 : 0.69) + seat * 0.47
+    const level = p.y || 0
+    const landing =
+      jump && !p.airborne ? Math.sin(Math.PI * min(1, p.landTime / 0.29)) ** 2 * p.landStrength : 0
+    const eye = bike ? 1.84 : first ? 1.69 : 1.37 - framing * 0.34
+    const nod =
+      reduced || bike || !first || jump
+        ? 0
+        : -p.weight *
+          (1 - 0.78 * p.quiet) *
+          (0.009 + 0.005 * p.run) *
+          cos(2 * p.phase - 0.52 - 1.22 * p.run)
+    let tilt = pitch
+    const fov = cam.aspect < 1 ? 82 : first || bike ? 70 : 62
+    cam.fov = fov - framing * (cam.aspect < 1 ? 10 : 7)
+    if (first) {
+      cam.position.set(
+        p.x,
+        level + eye + nod * (1 - slide) - drop - landing * (reduced ? 0.02 : 0.095),
+        p.z,
+      )
+    } else {
+      tilt = clamp(pitch - 0.21, -1.28, 0.36)
+      const aim = eye - drop - landing * (reduced ? 0.01 : 0.06)
+      height = reset ? aim : damp(height, aim, 15, dt)
+      const rightX = -cos(yaw),
+        rightZ = sin(yaw)
+      // 镜头沿角色中轴后退，水平旋转时角色始终在屏幕中央。
+      const distance = bike ? 5.3 : 4.26 - framing * 0.66
+      // 仰视时相机不钻入地面，人物仍保留在构图内。
+      const vertical = min(tilt, Math.asin(clamp((height - 0.32) / distance, 0, 1)))
+      const dx = -sin(yaw) * cos(vertical) * distance
+      const dy = -sin(vertical) * distance
+      const dz = -cos(yaw) * cos(vertical) * distance
+      const span = hypot(dx, dy, dz)
+      const free = safeDistance(p, level + height, dx, dy, dz, span, rightX, rightZ)
+      arm = reset ? free : min(free, damp(arm, free, 7.8, dt))
+      const ratio = arm / span
+      cam.position.set(p.x + dx * ratio, level + height + dy * ratio, p.z + dz * ratio)
+    }
+    reset = false
+    cam.rotation.set(tilt, yaw - PI, 0, 'YXZ')
+    if (first && !bike) {
+      p.eyeView ??= {}
+      Object.assign(p.eyeView, { yaw, pitch: tilt, aspect: cam.aspect, fov: cam.fov })
+    } else p.eyeView = null
+    cam.updateProjectionMatrix()
+    return first || arm < 0.93 ? p : null
+  }
+  return {
+    follow,
+    reset() {
+      reset = true
+      framing = 0
+    },
+  }
+}

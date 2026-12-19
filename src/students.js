@@ -1,4 +1,5 @@
 import { local, eastRoad } from './zhanyou.js'
+import { stepLength } from './gait.js'
 const { PI, sin, cos, atan2, hypot } = Math
 export const activities = ['步行', '跑步', '骑行', '踢球']
 const walkSpeedScale = 1.15
@@ -9,7 +10,25 @@ export function population(land) {
   function add(name, kind, speed, route, offset, shirt) {
     const id = students.length
     if (kind === 0) speed *= walkSpeedScale
-    const p = { id, name, kind, speed, route, offset, shirt, x: 0, z: 0, a: 0, phase: 0 }
+    const run = kind === 1 || kind === 3 ? 1 : 0
+    // 同一路线上保持原有间距，略微错开步频，避免整排行人齐步走。
+    const step = stepLength(kind === 3 ? 3 : speed, run) * (1 + 0.037 * sin(id * 2.4))
+    const p = {
+      id,
+      name,
+      kind,
+      speed,
+      route,
+      offset,
+      shirt,
+      x: 0,
+      z: 0,
+      a: 0,
+      phase: 0,
+      step,
+      run,
+      weight: 1,
+    }
     students.push(p)
     return p
   }
@@ -34,7 +53,13 @@ export function population(land) {
     }
     routes.push(route)
     for (let i = 0; i < n; i++)
-      add(name, kind, speed, route, (((i + start + 0.31 * sin(i * 2.41)) * 2 * L) / n + 2 * L) % (2 * L))
+      add(
+        name,
+        kind,
+        speed,
+        route,
+        (((i + start + 0.31 * sin(i * 2.41)) * 2 * L) / n + 2 * L) % (2 * L),
+      )
   }
   function road(name, n, x, z, x2, z2, r, speed, kind = 0, start = 0) {
     loop(
@@ -79,10 +104,12 @@ export function population(land) {
     }
   for (const [i, [X, Z, A]] of land.stadiums.entries()) {
     const name = i ? '北操场' : '南操场'
-    for (let j = 0; j < 4; j++) loop(name, 7, X, Z, A, 24, 23 + j * 1.8, 3.15 + 0.38 * j, 1, j * 0.2)
+    for (let j = 0; j < 4; j++)
+      loop(name, 7, X, Z, A, 24, 23 + j * 1.8, 3.15 + 0.38 * j, 1, j * 0.2)
     const ball = { X, Z, A, team: [] }
     balls.push(ball)
-    for (let j = 0; j < 10; j++) ball.team.push(add(name, 3, 0, null, 0, j % 2 ? 0xec4634 : 0x1b61d9))
+    for (let j = 0; j < 10; j++)
+      ball.team.push(add(name, 3, 0, null, 0, j % 2 ? 0xec4634 : 0x1b61d9))
   }
   // 在剧场前沿东西向步道通行。使用场馆本身的方向，避免新增路线偏斜。
   const theatre = land.sites.find((s) => s[0] === '青春剧场')
@@ -90,12 +117,35 @@ export function population(land) {
     const [, X, Z, A] = theatre
     loop('青春剧场', 14, X + 12 * sin(A), Z + 12 * cos(A), A + PI / 2, 17, 1.61, 1.26)
   }
+  function rejoin(p, t) {
+    const r = p.rejoin
+    if (!r) return
+    if (r.time === null) {
+      r.time = t
+      r.duration = 0.65 + hypot(p.x - r.x, p.z - r.z) / 2.9
+    }
+    const k = Math.min(1, (t - r.time) / r.duration)
+    const x = p.x,
+      z = p.z
+    p.x = r.x + (x - r.x) * k
+    p.z = r.z + (z - r.z) * k
+    const a = atan2(x - r.x, z - r.z)
+    p.a += atan2(sin(a - p.a), cos(a - p.a)) * Math.min(1, (1 - k) * 5)
+    if (k >= 1) p.rejoin = null
+  }
   function update(t) {
     for (const p of students) {
-      if (p.parked || !p.route) continue
+      if (p.parked || p.engaged || p.reaction || !p.route) continue
+      // 交手时冻结原路线进度，结束后从离开处平滑接回。
+      if (p.rejoin?.time === null && p.routeTime != null) {
+        const length = p.route.length
+        p.offset = (((p.offset - (t - p.routeTime) * p.speed) % length) + length) % length
+      }
+      p.routeTime = t
       const d = t * p.speed
       p.route.sample(p, (d + p.offset) % p.route.length)
-      p.phase = p.id + d * (p.kind === 2 ? 1.27 : p.kind === 1 ? 2.54 : 3.83)
+      rejoin(p, t)
+      p.phase = p.id + d * (p.kind === 2 ? 1.27 : PI / p.step)
     }
     // 球员始终面向足球，队友与球共用同一时钟。
     for (const b of balls) {
@@ -108,7 +158,7 @@ export function population(land) {
       b.z = Z - u * S + v * C
       for (let j = 0; j < b.team.length; j++) {
         const p = b.team[j]
-        if (p.parked) continue
+        if (p.parked || p.engaged || p.reaction) continue
         const side = j % 2 ? 1 : -1,
           f = j >> 1
         const U = f ? (f - 2.5) * 8 + 2 * sin(0.73 * t + j) : u + side * 2.4
@@ -116,6 +166,7 @@ export function population(land) {
         p.x = X + U * C + V * S
         p.z = Z - U * S + V * C
         p.a = A + atan2(u - U, v - V)
+        rejoin(p, t)
         p.phase = 8 * t + j
       }
     }

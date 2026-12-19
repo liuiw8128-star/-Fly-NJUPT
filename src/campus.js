@@ -1,3 +1,4 @@
+import { walkingSurfaces } from './surfaces.js'
 import { gardens, drawGardens } from './gardens.js'
 import { architecture, theatrePaving } from './architecture.js'
 import { zhanyou, squarePin, eastRoad, courtDistance, local as plazaXY } from './zhanyou.js'
@@ -888,6 +889,7 @@ async function campus(scene, renderer, mobile) {
   function tint(m) {
     return (colorCache.has(m) || colorCache.set(m, new Color(m)), colorCache.get(m))
   }
+  const surfaces = walkingSurfaces()
   let C = 'campus'
   function batch(m) {
     let _ = walls.get(m)
@@ -904,6 +906,10 @@ async function campus(scene, renderer, mobile) {
     )
   }
   function emit(m, _, b, E, F, L, O, q, re = 0, de = 'flat', me = 1, xe = 1, we = 0) {
+    if (m === geo && (C === 'campus' || C === 'detail'))
+      surfaces.add(_, E, F, O, re, b - Math.abs(L) / 2, b + Math.abs(L) / 2)
+    if (m === ico && (C === 'campus' || C === 'detail') && b < 1.8 && L > 0.2 && Math.min(F,O) > 0.62)
+      surfaces.shrub(m, _, b, E, F, L, O, re)
     let Ne = renderer.software ? de + '|' + (_ >> 7) + '|' + (E >> 7) + '|' + C : de,
       Re = batch(Ne),
       Ue = cos(re),
@@ -931,6 +937,7 @@ async function campus(scene, renderer, mobile) {
     emit(geo, m, _, b, E, F, L, O, q)
   }
   function cyl(m, _, b, E, F, L, O = 16, q = E) {
+    if (C === 'campus' || C === 'detail') surfaces.cylinder(m, _, b, (E + q) / 2, F)
     emit(new CylinderGeometry(E, q, F, O).toNonIndexed(), m, _, b, 1, 1, 1, L)
   }
   function flush(m = !1, _ = !0) {
@@ -1988,7 +1995,11 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     for (let j = -2; j <= 2; j++) rect(groundCanvas, 0, j * d * 0.18, w, 0.09, '#aba99f')
     groundCanvas.restore()
   }
+  const firstPlanter = u.length
   gardens({ emit, ico, geo, box, cyl, sign, blocks: u, roadGap, materials })
+  // 花带用模型中的种植区包络面承重，叶片不单独阻挡角色。
+  for (const p of u.slice(firstPlanter))
+    if (p.planter) surfaces.add(p.x, p.z, p.w, p.d, p.a, 0, p.y)
   ;(flush(), (C = 'city'))
   let ge = ['#cbd5db', '#bdcbd5', '#e0dfd5', '#b6ced9', '#e0e4e1', '#aebfc5']
   for (let m = 0; m < 680; m++) {
@@ -2061,6 +2072,7 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     F.rotateX(-PI * 0.5)
     let L = F.attributes.position
     for (let q = 0; q < L.count; q++) L.setY(q, hills(m + L.getX(q), _ + L.getZ(q)) - 0.4)
+    surfaces.terrain(m, _, b, E, F)
     F.computeVertexNormals()
     let O = new Mesh(
       F,
@@ -2133,6 +2145,7 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     let me = (m >> 4) * 256 + (_ >> 4)
     if (!canopy.has(me)) canopy.set(me, [])
     canopy.get(me).push([m, _, L + b, O, de])
+    surfaces.cylinder(m, L + b * 0.33, _, Math.max(0.15,b * 0.028), b * 0.66)
     if (F > 0) {
       C = 'treeDetail'
       if (F === 2 || (!L && roadGap(m, _, 6) < 5.6)) {
@@ -2789,6 +2802,7 @@ cityPoint=(modelMatrix*vec4(position,1.)).xyz;`,
     map: map.canvas,
     sites: sites,
     floor: floor,
+    surfaces,
     atmosphere: atmosphere,
     reflect: reflect,
     linearPass: linearPass,
