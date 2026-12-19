@@ -2,7 +2,7 @@
 import { Vector3, Quaternion, Euler } from '../vendor/three.js'
 import clips from './motion-data.js'
 import { ease } from './gait.js'
-const { PI, sin, cos, min, max } = Math
+const { PI, sin, cos, min, max, abs } = Math
 // 每帧包含根位置、髋/胸/头四元数，以及双侧的四段肢体方向和鞋子四元数。
 const stride = 47
 const vec = () => new Vector3(),
@@ -587,6 +587,7 @@ function airborne(rig, p) {
 }
 // 将关键帧混合后按骨段长度重新求关节，避免切换时四肢缩短。
 export function animateRig(rig, p, pose, time) {
+  rig.swimming = false
   locomotion(p, time)
   const { root, pelvis, chest, face, head, limbs } = rig
   const leap = p.act === 'jump' ? jumpMotion(p) : null
@@ -839,5 +840,125 @@ export function animateRig(rig, p, pose, time) {
     }
   }
   if (p.airHeight || p.airPitch || p.airRoll) airborne(rig, p)
+  return rig
+}
+
+// 水面/水下游泳不沿用岸上的重心和落脚逻辑，单独按俯卧身体、肩髋转动和肢体划水来摆骨架。
+// 参考公开的泳姿要领：狗刨头抬在水面、屈肘在颌下交替刨水；自由泳两臂反相风车；
+// 蝶泳两臂同相外展、双腿海豚式一起打水；潜水两臂前伸并拢、连续打腿。
+export function animateSwim(rig, p, pose, time) {
+  const { root, pelvis, chest, face, head, limbs } = rig
+  rig.swimming = true
+  rig.flow = null
+  rig.drive = rig.fist = rig.prone = rig.airHeight = rig.alarm = rig.aboveGround = 0
+  const stroke = p.submerged ? 3 : Math.min(2, Math.max(0, p.swimStroke | 0)),
+    ph = p.swimPhase || 0,
+    zAxis = new Vector3(0, 0, 1),
+    yAxis = new Vector3(0, 1, 0)
+  let pitch = 1.45,
+    hipPitch = 1.45,
+    roll = 0,
+    rootY = 0,
+    headPitch = 1.3
+  if (stroke === 0) {
+    // 狗刨：胸挺起来、头一直露在水上，身体比自由泳更斜。
+    pitch = 1.16 + 0.035 * sin(ph * 2)
+    hipPitch = 1.24 + 0.03 * sin(ph * 2)
+    roll = 0.055 * sin(ph)
+    rootY = 0.022 * sin(ph * 2)
+    headPitch = 0.46 + 0.035 * sin(ph * 2)
+  } else if (stroke === 1) {
+    // 自由泳：躯干绕前进轴左右滚转，两臂差半周期。
+    pitch = 1.46
+    hipPitch = 1.46
+    roll = -0.27 * sin(ph)
+    rootY = 0.018 * sin(ph * 2)
+    headPitch = pitch - 0.1 + 0.035 * sin(ph * 2)
+  } else if (stroke === 2) {
+    // 蝶泳：胸髋像波浪一样起伏，两臂同相。
+    const wave = sin(ph - 0.55)
+    pitch = 1.47 + 0.1 * wave
+    hipPitch = 1.47 + 0.04 * sin(ph - 1.05)
+    rootY = 0.035 * sin(ph - 0.25)
+    headPitch = pitch - 0.08 - 0.28 * max(0, -sin(ph))
+  } else {
+    // 潜水：俯卧，身体角度随下潜/上浮方向略偏；两臂伸过头顶，腿并拢打水。
+    const vertical = p.swimVertical || 0
+    pitch = 1.5 + vertical * 0.12 + 0.04 * sin(ph)
+    hipPitch = 1.5 + vertical * 0.12 + 0.08 * sin(ph - 0.5)
+    rootY = 0.025 * sin(ph - 0.3)
+    headPitch = pitch - 0.05
+  }
+  root.set(0, rootY, 0)
+  pelvis.setFromAxisAngle(right, hipPitch)
+  chest.setFromAxisAngle(right, pitch)
+  if (roll) {
+    q.setFromAxisAngle(zAxis, roll)
+    chest.premultiply(q)
+    q.setFromAxisAngle(zAxis, roll * 0.52)
+    pelvis.premultiply(q)
+  }
+  face.copy(chest)
+  q.setFromAxisAngle(right, headPitch - pitch)
+  face.multiply(q)
+  head.set(0, 0.558, 0).applyQuaternion(chest).add(root)
+  head.add(tmp.set(0, 0.186, 0.04).applyQuaternion(face))
+
+  const d1 = new Vector3(),
+    d2 = new Vector3(),
+    foot = new Quaternion().setFromAxisAngle(right, PI / 2)
+  for (const l of limbs) {
+    const s = l.side
+    l.shoulder.set(0.246 * s, 0.419, 0).applyQuaternion(chest).add(root)
+    l.hip.set(0.103 * s, 0, 0).applyQuaternion(pelvis).add(root)
+    if (stroke === 0) {
+      const a = ph + (s > 0 ? 0 : PI)
+      d1.set(s * (0.28 + 0.12 * abs(sin(a))), 0.3 + 0.46 * cos(a), 0.52 + 0.34 * sin(a))
+      l.elbow.copy(l.shoulder).add(d1.normalize().applyQuaternion(chest).multiplyScalar(0.282))
+      d2.set(s * 0.18, -0.26 + 0.3 * cos(a + 0.35), 0.7 + 0.26 * sin(a + 0.35))
+      l.hand.copy(l.elbow).add(d2.normalize().applyQuaternion(chest).multiplyScalar(0.257))
+      d1.set(s * 0.22, -0.78, 0.5 * sin(a))
+      l.knee.copy(l.hip).add(d1.normalize().applyQuaternion(pelvis).multiplyScalar(0.412))
+      d2.set(s * 0.12, -0.9, 0.55 * sin(a + 0.75))
+      l.ankle.copy(l.knee).add(d2.normalize().applyQuaternion(pelvis).multiplyScalar(0.412))
+    } else if (stroke === 1) {
+      const a = ph + (s > 0 ? 0 : PI),
+        out = 0.36 + 0.04 * abs(sin(a))
+      d1.set(s * out, 0.94 * cos(a), 0.94 * sin(a))
+      l.elbow.copy(l.shoulder).add(d1.normalize().applyQuaternion(chest).multiplyScalar(0.282))
+      d2.set(s * out * 0.62, 0.95 * cos(a + 0.13), 0.95 * sin(a + 0.13))
+      l.hand.copy(l.elbow).add(d2.normalize().applyQuaternion(chest).multiplyScalar(0.257))
+      const k = 0.26 * sin(ph * 3 + (s > 0 ? 0 : PI))
+      d1.set(s * 0.075, -1, k)
+      l.knee.copy(l.hip).add(d1.normalize().applyQuaternion(pelvis).multiplyScalar(0.412))
+      d2.set(s * 0.05, -1, k * 1.35 + 0.08)
+      l.ankle.copy(l.knee).add(d2.normalize().applyQuaternion(pelvis).multiplyScalar(0.412))
+    } else if (stroke === 2) {
+      const a = ph,
+        out = 0.26 + 0.38 * abs(sin(a))
+      d1.set(s * out, 0.95 * cos(a), 0.8 * sin(a))
+      l.elbow.copy(l.shoulder).add(d1.normalize().applyQuaternion(chest).multiplyScalar(0.282))
+      d2.set(s * out * 0.82, 0.97 * cos(a + 0.16), 0.86 * sin(a + 0.16))
+      l.hand.copy(l.elbow).add(d2.normalize().applyQuaternion(chest).multiplyScalar(0.257))
+      const k = sin(ph * 2 - 0.75)
+      d1.set(s * 0.09, -1, 0.36 * k)
+      l.knee.copy(l.hip).add(d1.normalize().applyQuaternion(pelvis).multiplyScalar(0.412))
+      d2.set(s * 0.05, -1, 0.5 * k + 0.12)
+      l.ankle.copy(l.knee).add(d2.normalize().applyQuaternion(pelvis).multiplyScalar(0.412))
+    } else {
+      const scull = 0.035 * sin(ph + s * 0.5)
+      d1.set(-s * 0.11, 1, 0.05 + scull)
+      l.elbow.copy(l.shoulder).add(d1.normalize().applyQuaternion(chest).multiplyScalar(0.282))
+      d2.set(-s * 0.17, 1, 0.04 + scull)
+      l.hand.copy(l.elbow).add(d2.normalize().applyQuaternion(chest).multiplyScalar(0.257))
+      const k = sin(ph - 0.4)
+      d1.set(s * 0.07, -1, 0.3 * k)
+      l.knee.copy(l.hip).add(d1.normalize().applyQuaternion(pelvis).multiplyScalar(0.412))
+      d2.set(s * 0.04, -1, 0.46 * k + 0.1)
+      l.ankle.copy(l.knee).add(d2.normalize().applyQuaternion(pelvis).multiplyScalar(0.412))
+    }
+    l.shoe.copy(pelvis).multiply(foot)
+    l.bottom = l.ankle.y - 0.1
+  }
   return rig
 }

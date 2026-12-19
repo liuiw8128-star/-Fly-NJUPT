@@ -27,7 +27,8 @@ export function groundCamera(cam, land, reduced) {
     return span
   }
   function follow(p, dt, first, yaw, pitch) {
-    const bike = p.kind === 2
+    const bike = p.kind === 2,
+      swim = !!p.swimming
     const jump = p.act === 'jump'
     const showAction = !first && !bike && p.act && !jump
     if (first !== lastFirst) {
@@ -45,7 +46,7 @@ export function groundCamera(cam, land, reduced) {
     const level = p.y || 0
     const landing =
       jump && !p.airborne ? Math.sin(Math.PI * min(1, p.landTime / 0.29)) ** 2 * p.landStrength : 0
-    const eye = bike ? 1.84 : first ? 1.69 : 1.37 - framing * 0.34
+    const eye = swim ? (first ? 0.22 : 0.16) : bike ? 1.84 : first ? 1.69 : 1.37 - framing * 0.34
     const nod =
       reduced || bike || !first || jump
         ? 0
@@ -54,7 +55,7 @@ export function groundCamera(cam, land, reduced) {
           (0.009 + 0.005 * p.run) *
           cos(2 * p.phase - 0.52 - 1.22 * p.run)
     let tilt = pitch
-    const fov = cam.aspect < 1 ? 82 : first || bike ? 70 : 62
+    const fov = cam.aspect < 1 ? 82 : first || bike || swim ? 70 : 62
     cam.fov = fov - framing * (cam.aspect < 1 ? 10 : 7)
     if (first) {
       cam.position.set(
@@ -63,20 +64,21 @@ export function groundCamera(cam, land, reduced) {
         p.z,
       )
     } else {
-      tilt = clamp(pitch - 0.21, -1.28, 0.36)
+      tilt = swim ? clamp(pitch - 0.14, -0.23, 0.45) : clamp(pitch - 0.21, -1.28, 0.36)
       const aim = eye - drop - landing * (reduced ? 0.01 : 0.06)
       height = reset ? aim : damp(height, aim, 15, dt)
       const rightX = -cos(yaw),
         rightZ = sin(yaw)
       // 镜头沿角色中轴后退，水平旋转时角色始终在屏幕中央。
-      const distance = bike ? 5.3 : 4.26 - framing * 0.66
+      const distance = swim ? 3.9 : bike ? 5.3 : 4.26 - framing * 0.66
       // 仰视时相机不钻入地面，人物仍保留在构图内。
       const vertical = min(tilt, Math.asin(clamp((height - 0.32) / distance, 0, 1)))
       const dx = -sin(yaw) * cos(vertical) * distance
       const dy = -sin(vertical) * distance
       const dz = -cos(yaw) * cos(vertical) * distance
       const span = hypot(dx, dy, dz)
-      const free = safeDistance(p, level + height, dx, dy, dz, span, rightX, rightZ)
+      // 水下时 surfaces.solid 会把湖面上方的地面基准当成“墙”，第三视角镜头不能再沿臂做地形收缩。
+      const free = swim ? span : safeDistance(p, level + height, dx, dy, dz, span, rightX, rightZ)
       arm = reset ? free : min(free, damp(arm, free, 7.8, dt))
       const ratio = arm / span
       cam.position.set(p.x + dx * ratio, level + height + dy * ratio, p.z + dz * ratio)

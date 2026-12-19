@@ -10,8 +10,8 @@
   <div class="brand"><svg viewBox="0 0 60 56" fill="none"><path d="M1 21 57 3 37 49 25 32l22-21-28 17z" fill="#fff"/><path d="m25 32-4 12 10-5" fill="#d1edff"/><path d="M18 35 5 45m13-2-6 6" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg><div><h1>飞越南邮</h1><span>NJUPT · XIANLIN</span></div></div>
   <div id="compass"><canvas id="bearing" width="760" height="104"></canvas></div>
   <div class="tools">
-  <button id="people" aria-label="学生视角" title="选择学生 P"><i data-icon="person"></i><span>学生视角</span></button>
-    <button id="snow" data-icon="snow" aria-label="开启初雪" title="开启初雪 F"></button>
+  <button id="people" aria-label="学生视角" title="选择学生 O"><i data-icon="person"></i><span>学生视角</span></button>
+    <button id="snow" data-icon="snow" aria-label="开启初雪" title="开启初雪 P"></button>
     <button id="time" data-icon="sun" title="切换昼暮 T" aria-label="切换昼暮"></button>
     <button id="audio" data-icon="mute" title="开启声音 Y" aria-label="开启声音"></button>
     <button id="cam" data-icon="camera" title="切换视角 C" aria-label="切换视角"></button>
@@ -66,9 +66,17 @@
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3v5h5M3 8a7 7 0 1 1 1.1 7"/></svg>
    </button>
    <label for="paceSlider">跑速</label>
-   <input id="paceSlider" type="range" min="3" max="9" step="0.1" value="5.5" aria-label="调节跑速">
+   <input id="paceSlider" type="range" min="3" max="200" step="0.1" value="5.5" aria-label="调节跑速">
    <output id="paceReadout" for="paceSlider">5.5 m/s</output>
    <button id="resetPace" type="button" title="恢复默认跑速 5.5 m/s" aria-label="恢复默认速度 5.5 米每秒">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3v5h5M3 8a7 7 0 1 1 1.1 7"/></svg>
+   </button>
+  </div>
+  <div id="bikeDock" role="group" aria-label="骑行速度调节" hidden>
+   <label for="bikeSpeed">车速</label>
+   <input id="bikeSpeed" type="range" min="3" max="1000" step="0.1" value="5.6" aria-label="调节骑行速度">
+   <output id="bikeSpeedReadout" for="bikeSpeed">5.6 m/s</output>
+   <button id="resetBikeSpeed" type="button" title="恢复默认车速 5.6 m/s" aria-label="恢复默认车速 5.6 米每秒">
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3v5h5M3 8a7 7 0 1 1 1.1 7"/></svg>
    </button>
   </div>
@@ -81,7 +89,7 @@
     <div id="gaitOptions" role="group" aria-labelledby="gaitTitle"></div>
     <section id="runTuning">
      <label for="runSpeed">跑速</label>
-     <input id="runSpeed" type="range" min="3" max="9" step="0.1" value="5.5" aria-label="跑步速度">
+     <input id="runSpeed" type="range" min="3" max="200" step="0.1" value="5.5" aria-label="跑步速度">
      <output id="speedReadout" for="runSpeed">5.5 m/s</output>
      <button id="resetRunSpeed" type="button" title="恢复默认跑速 5.5 m/s" aria-label="恢复默认跑速 5.5 米每秒">
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3v5h5M3 8a7 7 0 1 1 1.1 7"/></svg><span>默认</span>
@@ -133,7 +141,7 @@
    <div class="tuning"><h3>飞行模式</h3><div id="modes" role="group" aria-label="飞行模式"></div>
    <p id="modeHint"></p></div>
    <details><summary>画面质量与操作说明</summary><div class="tuning visual"><h3>画面质量</h3><div id="graphics" role="group" aria-label="画面质量"></div><p id="visualTips"></p></div>
-   <div class="tips desk"><p>W / S 升降　 A / D 转向　 Shift 加速</p><p>Q / E 侧翻　 X 回旋　 N 氮气冲刺　 F 初雪</p><p>按住鼠标右键环视，按 1 / 2 / 3 切换模式。</p><p>空格悬停或前进　 C 切换视角　 H 隐藏界面　 M 校园地图</p></div>
+   <div class="tips desk"><p>W / S 升降　 A / D 转向　 Shift 加速</p><p>Q / E 侧翻　 X 回旋　 N 氮气冲刺　 P 初雪</p><p>按住鼠标右键环视，按 1 / 2 / 3 切换模式。</p><p>空格悬停或前进　 C 切换视角　 H 隐藏界面　 M 校园地图</p></div>
    <div class="tips mobile">左手摇杆控制方向，右侧拖动环视。长按双箭头加速，双击侧翻，上推摇杆时双击回旋。下推加速俯冲。低飞和穿楼可攒能量，满 50% 点闪电冲刺。</div>
    </details><div class="switches"><button id="overview" title="校园地图与传送 M"><i data-icon="map"></i>校园地图</button><button id="reset"><i data-icon="reset"></i>回到南门</button></div>
    <a class="offline" href="njupt-flight.html" download="飞越南邮-离线版.html">下载离线版</a>
@@ -141,6 +149,73 @@
  <div id="map" hidden>
  <div id="areas" role="group" aria-label="校园分区"></div>
  <div class="mapbody"><canvas id="chart" width="560" height="870"></canvas><div id="destinations"></div></div>
+ <aside id="mapKeys" aria-label="按键功能速查">
+  <div class="keysHead"><b>按键速查</b><span>按 <kbd>M</kbd> 或 <kbd>Esc</kbd> 收起</span></div>
+  <div class="keysCols">
+   <div class="keysCol">
+    <section class="keyGroup fly">
+     <h4>飞行</h4>
+     <ul>
+      <li><span class="kk"><kbd>空格</kbd></span><span>起飞 / 悬停 / 前进</span></li>
+      <li><span class="kk"><kbd>W</kbd><kbd>S</kbd></span><span>上升 / 下降</span></li>
+      <li><span class="kk"><kbd>A</kbd><kbd>D</kbd></span><span>左右转向</span></li>
+      <li><span class="kk"><kbd>Shift</kbd></span><span>加速</span></li>
+      <li><span class="kk"><kbd>Q</kbd><kbd>E</kbd></span><span>左右侧翻</span></li>
+      <li><span class="kk"><kbd>X</kbd></span><span>回旋</span></li>
+      <li><span class="kk"><kbd>N</kbd></span><span>氮气冲刺</span></li>
+      <li><span class="kk"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>切换飞行模式</span></li>
+      <li><span class="kk"><kbd>C</kbd></span><span>切换镜头</span></li>
+      <li><span class="kk"><kbd>H</kbd></span><span>隐藏 / 显示界面</span></li>
+      <li><span class="kk"><kbd>R</kbd></span><span>回到南门</span></li>
+      <li><span class="kk"><kbd>Esc</kbd></span><span>暂停 / 设置</span></li>
+     </ul>
+    </section>
+    <section class="keyGroup bike">
+     <h4>骑行</h4>
+     <ul>
+      <li><span class="kk"><kbd>F</kbd></span><span>靠近单车：上车 / 下车</span></li>
+      <li><span class="kk"><kbd>W</kbd><kbd>S</kbd></span><span>前进 / 后退</span></li>
+      <li><span class="kk"><kbd>A</kbd><kbd>D</kbd></span><span>左右转向</span></li>
+      <li><span class="kk"><kbd>Shift</kbd></span><span>加速（最高 1000）</span></li>
+      <li><span class="kk"><kbd>空格</kbd></span><span>按住翘头</span></li>
+      <li><span class="kk"><kbd>C</kbd></span><span>切换镜头</span></li>
+     </ul>
+    </section>
+   </div>
+   <div class="keysCol">
+    <section class="keyGroup walk">
+     <h4>步行</h4>
+     <ul>
+      <li><span class="kk"><kbd>O</kbd></span><span>选择一名同学</span></li>
+      <li><span class="kk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>移动</span></li>
+      <li><span class="kk"><kbd>空格</kbd></span><span>跳跃 / 空中二段跳</span></li>
+      <li><span class="kk"><kbd>V</kbd></span><span>跑步 / 冲刺切换</span></li>
+      <li><span class="kk"><kbd>Shift</kbd></span><span>跑步中滑铲</span></li>
+      <li><span class="kk"><kbd>Ctrl</kbd></span><span>静步</span></li>
+      <li><span class="kk"><kbd>G</kbd></span><span>动作菜单</span></li>
+      <li><span class="kk"><kbd>E</kbd></span><span>踢击</span></li>
+      <li><span class="kk"><kbd>Q</kbd></span><span>侧闪</span></li>
+      <li><span class="kk"><kbd>左键</kbd></span><span>出拳</span></li>
+      <li><span class="kk"><kbd>右键</kbd></span><span>按住格挡</span></li>
+      <li><span class="kk"><kbd>F</kbd></span><span>靠近路边青桔：骑走</span></li>
+      <li><span class="kk"><kbd>C</kbd></span><span>切换第一 / 第三人称</span></li>
+      <li><span class="kk"><kbd>L</kbd></span><span>锁定 / 解锁鼠标指针</span></li>
+     </ul>
+    </section>
+    <section class="keyGroup swim">
+     <h4>游泳</h4>
+     <ul>
+      <li><span class="kk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>游动</span></li>
+      <li><span class="kk"><kbd>V</kbd></span><span>切换狗刨 / 自由泳 / 蝶泳</span></li>
+      <li><span class="kk"><kbd>Shift</kbd></span><span>按住下潜 → 潜水</span></li>
+      <li><span class="kk"><kbd>空格</kbd></span><span>按住上浮 → 回泳姿</span></li>
+      <li><span class="kk"><kbd>C</kbd></span><span>切换镜头</span></li>
+     </ul>
+    </section>
+   </div>
+  </div>
+  <p class="keysGlobal"><kbd>Y</kbd>音效 <kbd>P</kbd>初雪 <kbd>T</kbd>昼暮 <span>鼠标拖动可环视</span></p>
+ </aside>
  <p class="footnote"><span id="hint"></span><br>已参考卫星图调整部分楼群和场地，楼高与间距为近似值。</p></div>
  </section>
 </div>

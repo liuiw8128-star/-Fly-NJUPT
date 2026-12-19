@@ -44,6 +44,9 @@ export function actionMenu(onSelect) {
   const paceDock = document.getElementById('paceDock')
   const slider = document.getElementById('paceSlider')
   const paceReadout = document.getElementById('paceReadout')
+  const bikeDock = document.getElementById('bikeDock')
+  const bikeSpeed = document.getElementById('bikeSpeed')
+  const bikeReadout = document.getElementById('bikeSpeedReadout')
   const heightSlider = document.getElementById('heightSlider')
   const heightReadout = document.getElementById('heightReadout')
   const jump = document.getElementById('jumpHeight')
@@ -90,14 +93,19 @@ export function actionMenu(onSelect) {
     speed.setAttribute('aria-valuetext', value + ' 米每秒')
     slider.setAttribute('aria-valuetext', value + ' 米每秒')
   })
+  tune('njupt-bike-speed', [bikeSpeed], ['resetBikeSpeed'], (value) => {
+    bikeReadout.textContent = value + ' m/s'
+    bikeSpeed.setAttribute('aria-valuetext', value + ' 米每秒')
+  })
   tune('njupt-jump-height', [jump, heightSlider], ['resetJumpHeight', 'resetHeight'], (value) => {
     heightReadout.textContent = jumpReadout.textContent = value + ' m'
     heightSlider.setAttribute('aria-valuetext', '每段 ' + value + ' 米')
     jump.setAttribute('aria-valuetext', '每段 ' + value + ' 米')
   })
   // 不拦截滑块本身的原生拖动和键盘行为，只隔离场景的转向与点选。
-  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click'])
-    paceDock.addEventListener(type, (e) => e.stopPropagation())
+  for (const dock of [paceDock, bikeDock])
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click'])
+      dock.addEventListener(type, (e) => e.stopPropagation())
   let selected, playing, riding
   function renderButton() {
     trigger.setAttribute('aria-expanded', String(!panel.hidden))
@@ -138,6 +146,7 @@ export function actionMenu(onSelect) {
     riding = bike
     if (riding || playing) close()
     jumpKey.hidden = paceDock.hidden = dock.hidden = riding
+    bikeDock.hidden = !riding
     for (const button of gait.children)
       button.setAttribute('aria-pressed', String(button.dataset.motion === selected))
     renderButton()
@@ -161,6 +170,9 @@ export function actionMenu(onSelect) {
     },
     get runSpeed() {
       return speed.valueAsNumber
+    },
+    get bikeSpeed() {
+      return bikeSpeed.valueAsNumber
     },
     get jumpHeight() {
       return jump.valueAsNumber

@@ -5,6 +5,7 @@ import { actionMenu } from './action-menu.js'
 import { Vector3, MathUtils } from '../vendor/three.js'
 import { activities } from './students.js'
 import { ease, stepLength } from './gait.js'
+import { nearestParkedBike } from './bikes.js'
 const durations = { wave: 2.45, cheer: 1.64 }
 const slideSeconds = 0.84
 const speeds = { walk: 1.42, brisk: 2.22, jog: 3.36, crouch: 1.02, quiet: 0.82 }
@@ -36,6 +37,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   let state = 'air',
     person = null,
     previous = null,
+    ridingBike = null,
     touch = null,
     pan = null,
     fast = false,
@@ -57,6 +59,19 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     pendingPitch = 0,
     dirty = false,
     elapsed = 0
+  const WHEELIE_ANGLE = 0.52
+  let wheelie = 0,
+    wheelieVel = 0
+  const WATER_LEVEL = land.water ? land.water.level : 0.165
+  const SWIM_LABELS = ['狗刨', '自由泳', '蝶泳']
+  const SWIM_SPEEDS = [2.9, 5.6, 4.6]
+  const SWIM_DIVE_SPEED = 3.4,
+    SWIM_RISE_SPEED = 3.8,
+    SWIM_UNDER_SPEED = 3.8
+  const SWIM_DOWN = 1.15,
+    SWIM_UP = 0.55
+  let swimVX = 0,
+    swimVZ = 0
   let candidates = [],
     chased = null
   const menu = actionMenu(chooseMotion)
@@ -69,6 +84,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       state !== 'walk' ||
       !p ||
       p.kind === 2 ||
+      p.swimming ||
       p.slide ||
       !fight.canJump ||
       (p.act && p.act !== 'jump')
@@ -162,6 +178,12 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
 
   function toggleRun() {
     if (state !== 'walk' || !person) return
+    if (person.swimming) {
+      person.swimStroke = ((person.swimStroke || 0) + 1) % SWIM_LABELS.length
+      elapsed = 0
+      updateButtons()
+      return
+    }
     fast = !fast
     if (person.kind !== 2) {
       if (person.slide) person.slide.queued = false
@@ -174,6 +196,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     updateButtons()
   }
   function resetMotion(p) {
+    if (p.swimming) leaveSwimming(p, true)
     if (p.airborne) platforms.abandon(p)
     p.eyeView = null
     p.travelYaw = p.a
@@ -197,7 +220,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       tryJump()
       return
     }
-    if (state !== 'walk' || !p || p.kind === 2 || p.slide || fight.busy) return
+    if (state !== 'walk' || !p || p.kind === 2 || p.swimming || p.slide || fight.busy) return
     if (id === 'stop') {
       stopMotion()
       return
@@ -253,10 +276,94 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   }
   function rest(p) {
     velocity = vx = vz = settling = 0
+    wheelie = wheelieVel = 0
+    if (p) p.wheelie = 0
     if (p.kind !== 2) {
       p.phase = PI * 0.5
       p.run = p.step = p.weight = 0
     }
+  }
+  function nearestShoreSpot(x, z) {
+    for (let r = 0.8; r <= 80; r += 0.8) {
+      const n = Math.max(12, Math.round(r * 2.5))
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * PI * 2,
+          sx = x + cos(a) * r,
+          sz = z + sin(a) * r
+        if (land.water.depth(sx, sz) > 0.02) continue
+        if (!(sx > 37 && sx < 778 && sz > 130 && sz < 1362)) continue
+        const y = land.surfaces.support(sx, sz, WATER_LEVEL + 0.75, 0.185)
+        if (y > WATER_LEVEL + 0.85) continue
+        if (land.surfaces.solid(sx, sz, y, y + 1.9, 0.185)) continue
+        if (land.surfaces.ceiling(sx, sz, y + 0.05, 0.185) < y + 1.9) continue
+        return { x: sx, y, z: sz }
+      }
+    }
+    return null
+  }
+  function startSwimming(p) {
+    if (!p || p.swimming || p.kind === 2) return false
+    p.swimming = true
+    p.submerged = false
+    p.swimDepth = 0.16
+    p.swimStroke = p.swimStroke || 0
+    p.swimPhase = p.swimPhase || 0
+    p.swimEffort = 0
+    p.swimTime = 0
+    p.airTime = p.airDuration = p.jumpCount = p.landStrength = 0
+    p.vy = 0
+    p.airborne = false
+    p.landTime = 1
+    p.act = ''
+    p.actTime = p.fade = 0
+    p.slide = null
+    p.low = p.quiet = p.weight = p.run = p.step = p.gaitSpeed = 0
+    p.wheelie = 0
+    p.avoid = p.rejoin = null
+    p.eyeView = null
+    p.y = WATER_LEVEL - p.swimDepth
+    p.shadowY = p.y
+    fast = false
+    velocity = vx = vz = 0
+    swimVX = swimVZ = 0
+    chainWindow = 0
+    elapsed = 0
+    normalHint = 'WASD 游动 · V 换泳姿 · Shift 下潜 · 空格 上浮'
+    menu.close()
+    fight.reset()
+    layer.classList.add('swimming')
+    updateButtons()
+    camera.reset()
+    return true
+  }
+  function leaveSwimming(p, toShore = true) {
+    if (!p || !p.swimming) return
+    if (toShore) {
+      const spot = nearestShoreSpot(p.x, p.z)
+      if (spot) {
+        p.x = spot.x
+        p.z = spot.z
+        p.y = spot.y
+      }
+    }
+    p.swimming = false
+    p.submerged = false
+    p.swimDepth = 0
+    p.swimPhase = p.swimEffort = 0
+    p.wheelie = 0
+    p.airborne = false
+    p.vy = 0
+    p.act = ''
+    p.actTime = p.fade = 0
+    p.slide = null
+    p.low = p.quiet = p.gaitSpeed = p.weight = p.run = p.step = 0
+    p.phase = PI * 0.5
+    p.travelYaw = p.a
+    p.shadowY = p.y || 0
+    velocity = vx = vz = 0
+    swimVX = swimVZ = 0
+    layer.classList.remove('swimming', 'underwater')
+    if (toShore) platforms.init(p)
   }
   function release() {
     unlock()
@@ -264,6 +371,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     fight.clearInput()
     x = y = 0
     keys.clear()
+    swimVX = swimVZ = 0
     chainWindow = pendingYaw = pendingPitch = 0
     if (state === 'walk') updateButtons()
     if (person) {
@@ -273,6 +381,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     stick.firstElementChild.style.transform = ''
   }
   function pick() {
+    if (ridingBike) dismountBike()
     if (state === 'air') {
       saved.copy(cam)
       enter()
@@ -316,6 +425,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   }
   function exit() {
     if (state === 'air') return
+    if (ridingBike) dismountBike()
     release()
     menu.close()
     if (person) resetMotion(person)
@@ -331,10 +441,14 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   function updateButtons() {
     layer.classList.toggle('freeLook', state === 'walk')
     layer.classList.toggle('thirdView', state === 'walk' && !first)
+    const swimming = !!person?.swimming
+    layer.classList.toggle('swimming', swimming)
     const running = fast
     $('povText').textContent = first ? '切到第三人称' : '切到第一人称'
     $('run').textContent =
-      person.kind === 2
+      swimming
+        ? SWIM_LABELS[person.swimStroke || 0]
+        : person.kind === 2
         ? fast
           ? '减速'
           : '加速'
@@ -343,8 +457,8 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
           : person.style === 'jog'
             ? '冲刺'
             : '跑步'
-    $('run').setAttribute('aria-pressed', String(running))
-    $('run').title = person.kind === 2 ? '切换骑行速度' : 'V 切换跑步'
+    $('run').setAttribute('aria-pressed', String(swimming ? false : running))
+    $('run').title = swimming ? 'V 切换泳姿' : person.kind === 2 ? '切换骑行速度' : 'V 切换跑步'
   }
   function select(p) {
     release()
@@ -550,7 +664,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     return { x: dx, z: dz, lead, time: 0, mix: 0, queued: false, victims: new Set() }
   }
   function startSlide(p) {
-    if (fight.blocked || p.act || ctrlHeld() || shiftHeld()) return
+    if (p.swimming || fight.blocked || p.act || ctrlHeld() || shiftHeld()) return
     if (!fast && p.style !== 'jog') return
     if (p.slide) {
       // 必须松开再按，系统的按键连发和一直按住 Shift 都不会自动续铲。
@@ -574,7 +688,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     if (state === 'walk' && (isModifier(k) || k.startsWith('Arrow') || /^Key[WASD]$/.test(k))) {
       e.preventDefault()
       if (person.kind !== 2 && !e.repeat && !keys.has(k)) {
-        if (k.startsWith('Shift')) startSlide(person)
+        if (k.startsWith('Shift') && !person.swimming) startSlide(person)
         if (k.startsWith('Control')) {
           chainWindow = 0
           if (person.slide) person.slide.queued = false
@@ -609,17 +723,27 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       if (!e.repeat) exit()
       return
     }
-    if (k === 'KeyP') {
+    if (k === 'KeyO') {
       if (!e.repeat) pick()
       return
     }
     if (state !== 'walk') return
-    if (person.kind !== 2 && (k === 'KeyE' || k === 'KeyQ')) {
+    if (k === 'KeyF') {
+      if (!e.repeat) toggleBike()
+      return
+    }
+    if (k === 'Space' && (person.kind === 2 || person.swimming)) {
+      if (e.target.nodeName === 'BUTTON' && e.target.matches(':focus-visible') && menu.open) return
+      e.preventDefault()
+      keys.add(k)
+      return
+    }
+    if (person.kind !== 2 && !person.swimming && (k === 'KeyE' || k === 'KeyQ')) {
       e.preventDefault()
       if (!e.repeat) fight.input(k === 'KeyE' ? 'kick' : 'dodge')
       return
     }
-    if (k === 'KeyG' && !e.repeat && !person.slide && !fight.busy) {
+    if (k === 'KeyG' && !e.repeat && !person.slide && !fight.busy && !person.swimming) {
       unlock()
       menu.toggle()
       return
@@ -645,18 +769,27 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       !land.surface(X, Z, 1.7).water
     )
   }
+  function clearAtHeight(X, Z, y) {
+    if (!(X > 37 && X < 778 && Z > 130 && Z < 1362)) return false
+    if (Math.abs(land.surfaces.support(X, Z, y + 0.31, 0.185) - y) > 0.12) return false
+    if (land.surface(X, Z, y).water) return false
+    if (land.surfaces.solid(X, Z, y + 0.12, y + 1.6, 0.185)) return false
+    return land.surfaces.ceiling(X, Z, y + 0.05, 0.185) >= y + 1.9
+  }
   function advance(p, dx, dz) {
     if (p === person && p.kind !== 2) {
       platforms.advance(p, dx, dz)
       return
     }
     const nx = p.x + dx,
-      nz = p.z + dz
-    if (clear(nx, nz)) {
+      nz = p.z + dz,
+      y = p.y || 0
+    const canGo = (y ? clearAtHeight : clear)(nx, nz, y)
+    if (canGo) {
       p.x = nx
       p.z = nz
-    } else if (dx && clear(nx, p.z)) p.x = nx
-    else if (dz && clear(p.x, nz)) p.z = nz
+    } else if (dx && (y ? clearAtHeight(nx, p.z, y) : clear(nx, p.z))) p.x = nx
+    else if (dz && (y ? clearAtHeight(p.x, nz, y) : clear(p.x, nz))) p.z = nz
   }
   function settle(p, tick) {
     if (!p.step) return
@@ -678,6 +811,14 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     const braking = !tx && !tz
     for (let j = 0; j < count; j++) {
       platforms.vertical(p, tick)
+      if (
+        p.waterHit ||
+        ((p.y || 0) <= WATER_LEVEL + 0.06 && land.water.depth(p.x, p.z) > 0.015)
+      ) {
+        p.waterHit = false
+        startSwimming(p)
+        return
+      }
       if (p.slide) {
         const slide = p.slide
         slide.time = min(1, slide.time + tick / slideSeconds)
@@ -713,6 +854,10 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       const X = p.x,
         Z = p.z
       if (vx || vz) advance(p, vx * tick, vz * tick)
+      if ((p.y || 0) <= WATER_LEVEL + 0.06 && land.water.depth(p.x, p.z) > 0.015) {
+        startSwimming(p)
+        return
+      }
       const dx = p.x - X,
         dz = p.z - Z
       const dist = hypot(dx, dz)
@@ -797,9 +942,107 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       }
     }
   }
+  function tryShoreExit(p, nx, nz) {
+    if (p.submerged || p.swimDepth > SWIM_UP + 0.25) return false
+    if (!(nx > 37 && nx < 778 && nz > 130 && nz < 1362)) return false
+    if (land.water.depth(nx, nz) > 0.02) return false
+    const y = land.surfaces.support(nx, nz, WATER_LEVEL + 0.82, 0.185)
+    if (y > WATER_LEVEL + 0.86) return false
+    if (land.surfaces.solid(nx, nz, y, y + 1.9, 0.185)) return false
+    if (land.surfaces.ceiling(nx, nz, y + 0.05, 0.185) < y + 1.9) return false
+    p.x = nx
+    p.z = nz
+    p.y = y
+    leaveSwimming(p, false)
+    platforms.init(p)
+    fast = false
+    elapsed = 0
+    normalHint = touchJump
+      ? '摇杆移动 · 拖动转向'
+      : '空格二段跳 · G 调跳高 · V 跑步 · C 切视角 · L 锁定'
+    layer.classList.remove('swimming', 'underwater')
+    camera.reset()
+    menu.update(p.style, '', false)
+    updateButtons()
+    fight.select(p, yaw)
+    return true
+  }
+  function swimMove(p, dt, forward, side, shift) {
+    if (!(dt > 0)) return
+    const stroke = clamp(p.swimStroke || 0, 0, SWIM_LABELS.length - 1)
+    const input = hypot(forward, side),
+      f = input > 0.001 ? forward / input : 0,
+      s = input > 0.001 ? side / input : 0
+    const dirX = sin(yaw) * f - cos(yaw) * s,
+      dirZ = cos(yaw) * f + sin(yaw) * s
+    const speed = p.submerged ? SWIM_UNDER_SPEED : SWIM_SPEEDS[stroke]
+    const targetX = dirX * speed,
+      targetZ = dirZ * speed,
+      smooth = 1 - Math.exp(-dt * (input > 0.001 ? 4.8 : 3.6))
+    swimVX += (targetX - swimVX) * smooth
+    swimVZ += (targetZ - swimVZ) * smooth
+
+    // 水面泳姿按 Shift 下潜；潜到一定深度自动变成潜水。潜水时松开为中性浮力，
+    // 按空格上浮，回到接近水面时自动变回原来的水面泳姿。
+    let depth = p.swimDepth || 0
+    const wantsUp = keys.has('Space')
+    p.swimVertical = Number(shift) - Number(wantsUp)
+    if (!p.submerged) {
+      if (shift) depth += SWIM_DIVE_SPEED * dt
+      else depth = max(0, depth - 3.0 * dt)
+      if (depth >= SWIM_DOWN) p.submerged = true
+    } else {
+      if (shift) depth += SWIM_DIVE_SPEED * dt
+      else if (wantsUp) depth -= SWIM_RISE_SPEED * dt
+      if (depth <= SWIM_UP) p.submerged = false
+    }
+    const clampDepth = () => {
+      depth = clamp(depth, 0, max(0, land.water.depth(p.x, p.z) - 0.38))
+      if (p.submerged && depth <= SWIM_UP) p.submerged = false
+      p.swimDepth = depth
+      p.y = WATER_LEVEL - depth
+    }
+    clampDepth()
+
+    const X = p.x,
+      Z = p.z,
+      speedNow = hypot(swimVX, swimVZ),
+      steps = max(1, Math.ceil((speedNow * dt) / 0.16))
+    for (let j = 0; j < steps; j++) {
+      const nx = p.x + (swimVX * dt) / steps,
+        nz = p.z + (swimVZ * dt) / steps
+      if (land.water.depth(nx, nz) > 0.02) {
+        p.x = nx
+        p.z = nz
+      } else if (!tryShoreExit(p, nx, nz)) {
+        swimVX = swimVZ = 0
+        break
+      } else return
+    }
+    clampDepth()
+    velocity = hypot(p.x - X, p.z - Z) / max(0.001, dt)
+    if (speedNow > 0.14) {
+      const want = Math.atan2(swimVX, swimVZ),
+        delta = Math.atan2(sin(want - p.a), cos(want - p.a))
+      p.a += delta * (1 - Math.exp(-8.5 * dt))
+    }
+    p.swimTime = (p.swimTime || 0) + dt
+    p.swimPhase =
+      (p.swimPhase || 0) +
+      dt *
+        (p.submerged
+          ? 2.4 + velocity * 0.85
+          : stroke === 0
+            ? 2.0 + velocity * 1.2
+            : stroke === 1
+              ? 2.4 + velocity * 0.85
+              : 2.2 + velocity * 1.05)
+    p.swimEffort += clamp((speedNow > 0.3 ? 1 : 0.28) - p.swimEffort, -dt * 4, dt * 4)
+  }
   function move(dt) {
     const p = person,
-      bike = p.kind === 2
+      bike = p.kind === 2,
+      swimming = !!p.swimming
     const forward = clamp(
       y + down('KeyW') + down('ArrowUp') - down('KeyS') - down('ArrowDown'),
       -1,
@@ -812,23 +1055,29 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     }
     const shift = shiftHeld()
     const ctrl = ctrlHeld()
-    const style = bike ? p.style : shift ? 'crouch' : ctrl ? 'quiet' : p.style
+    const style = bike ? p.style : swimming ? 'brisk' : shift ? 'crouch' : ctrl ? 'quiet' : p.style
     chainWindow = max(0, chainWindow - dt)
-    const sprint = bike ? fast || shift : fast && !shift && !ctrl
-    const held = !bike && gesture(p, dt, hypot(side, forward) > 0.08)
+    const sprint = bike ? fast || shift : !swimming && fast && !shift && !ctrl
+    const held = !bike && !swimming && gesture(p, dt, hypot(side, forward) > 0.08)
     const crouching = (style === 'crouch' || p.slide?.time < 0.58) && !sprint && !p.act
     const quiet = style === 'quiet' && !p.act
     p.low += clamp(Number(crouching) - p.low, -dt * 3.4, dt * 3.4)
     p.quiet += clamp(Number(quiet) - p.quiet, -dt * 5, dt * 5)
     const rate = held
       ? 0
-      : (bike ? (sprint ? 10 : 5.6) : sprint ? menu.runSpeed : speeds[style]) /
+      : (bike
+          ? Math.min(1000, menu.bikeSpeed * (sprint ? 1.8 : 1))
+          : sprint
+            ? menu.runSpeed
+            : speeds[style]) /
         max(1, hypot(side, forward))
     const oldX = p.x,
       oldZ = p.z
     const dx = (sin(yaw) * forward - cos(yaw) * side) * rate
     const dz = (cos(yaw) * forward + sin(yaw) * side) * rate
-    if (bike) {
+    if (swimming) {
+      swimMove(p, dt, forward, side, shift)
+    } else if (bike) {
       const steps = max(1, Math.ceil((hypot(dx, dz) * dt) / 0.21)),
         X = p.x,
         Z = p.z
@@ -837,26 +1086,64 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       velocity = dist / max(0.001, dt)
       p.a = yaw
       p.phase += dist * 1.25 * (forward < 0 ? -1 : 1)
+      if (dt > 0) fight.update(dt, oldX, oldZ)
+      // 翘头：按住空格时用欠阻尼弹簧把前轮柔和地抬到平衡点；松开后自然落回。
+      const targetWheelie = keys.has('Space') && forward >= 0 ? WHEELIE_ANGLE : 0
+      const wSteps = max(1, Math.ceil(dt / 0.016)),
+        wTick = dt / wSteps
+      for (let wi = 0; wi < wSteps; wi++) {
+        const omega = targetWheelie ? 10.5 : 13,
+          zeta = targetWheelie ? 0.84 : 0.9,
+          accel = (targetWheelie - wheelie) * omega * omega - 2 * zeta * omega * wheelieVel
+        wheelieVel += accel * wTick
+        wheelie += wheelieVel * wTick
+      }
+      if (wheelie < 0) {
+        wheelie = 0
+        if (wheelieVel < 0) wheelieVel = 0
+      } else if (wheelie > WHEELIE_ANGLE * 1.08) {
+        wheelie = WHEELIE_ANGLE * 1.08
+        if (wheelieVel > 0) wheelieVel = 0
+      }
+      p.wheelie = wheelie
     } else if (dt > 0) {
       const drive = fight.drive(dx, dz, yaw)
       stride(p, dt, drive ? drive[0] : dx, drive ? drive[1] : dz)
-      const actionBefore = p.act
-      fight.update(dt, oldX, oldZ)
-      if (actionBefore && !p.act) menu.update(p.style, '', false)
-      makeRoom(p, dt)
+      if (!p.swimming) {
+        const actionBefore = p.act
+        fight.update(dt, oldX, oldZ)
+        if (actionBefore && !p.act) menu.update(p.style, '', false)
+        makeRoom(p, dt)
+      }
     }
     p.gaitSpeed += clamp(velocity - p.gaitSpeed, -dt * 15, dt * 15)
     elapsed += dt
     const air = !!p.airborne
+    const nearbyBike =
+      !air && !bike && !p.swimming ? nearestParkedBike(p.x, p.z, p.y || 0) : null
+    const bikeHint =
+      bike && ridingBike
+        ? touchJump
+          ? '摇杆骑行 · F 下车'
+          : 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · F 下车'
+        : nearbyBike
+          ? '按 F 骑走滴滴青桔'
+          : ''
+    const swimHint = p.swimming
+      ? p.submerged
+        ? 'WASD 潜游 · Shift 下潜 · 空格 上浮 · V 换泳姿'
+        : SWIM_LABELS[p.swimStroke || 0] + ' · WASD 游动 · V 换泳姿 · Shift 下潜 · 空格 上浮'
+      : ''
     const heightText = air
       ? '高度 ' +
         p.y.toFixed(1) +
         ' m' +
         (p.jumpCount < 2 ? (touchJump ? ' · 再点跳跃' : ' · 空格二段跳') : '')
-      : normalHint
+      : swimHint || bikeHint || normalHint
     if ($('walkHint').textContent !== heightText) $('walkHint').textContent = heightText
     $('walkHint').hidden =
-      menu.open || (!air && (elapsed > 7 || !!p.act || !!p.slide || fight.busy))
+      menu.open ||
+      (!air && !bikeHint && !swimHint && (elapsed > 7 || !!p.act || !!p.slide || fight.busy))
     const text =
       (first ? '第一人称' : '第三人称') +
       ' · ' +
@@ -866,25 +1153,31 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
           : p.jumpCount === 0
             ? '下落'
             : '跳跃'
-        : p.slide
+        : p.swimming
+          ? p.submerged
+            ? '潜水'
+            : SWIM_LABELS[p.swimStroke || 0]
+          : p.slide
           ? '滑铲'
-          : fight.label
-            ? fight.label
-            : p.act && p.act !== 'jump'
-              ? p.act === 'sit' && p.stopAge >= 0
-                ? '起身'
-                : labels[p.act]
-              : velocity < 0.05
-                ? crouching
-                  ? '蹲下'
-                  : quiet
-                    ? '静步'
-                    : '静止'
-                : bike
-                  ? '骑行'
-                  : sprint && p.run > 0.5
-                    ? '跑步'
-                    : labels[style])
+          : bike && wheelie > 0.08
+            ? '翘头'
+            : fight.label
+              ? fight.label
+              : p.act && p.act !== 'jump'
+                ? p.act === 'sit' && p.stopAge >= 0
+                  ? '起身'
+                  : labels[p.act]
+                : velocity < 0.05
+                  ? crouching
+                    ? '蹲下'
+                    : quiet
+                      ? '静步'
+                      : '静止'
+                  : bike
+                    ? '骑行'
+                    : sprint && p.run > 0.5
+                      ? '跑步'
+                      : labels[style])
     if ($('action').textContent !== text) $('action').textContent = text
   }
   function frame(dt, refresh, realDt = dt) {
@@ -893,10 +1186,173 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       readLook(realDt)
       move(dt)
       chased = camera.follow(person, realDt, first, yaw, pitch)
-      fight.draw(dt)
+      if (!person.swimming) fight.draw(dt)
     }
+    layer.classList.toggle(
+      'underwater',
+      state === 'walk' && !!person?.swimming && cam.position.y < WATER_LEVEL - 0.02,
+    )
     dirty = false
     return true
+  }
+  function teleportTo(tx, tz, name = '') {
+    if (state !== 'walk' || !person) return false
+    const map = land.surfaces
+    const stand = (sx, sz) => {
+      if (!(sx > 37 && sx < 778 && sz > 130 && sz < 1362)) return null
+      const y = map.support(sx, sz, 0.31, 0.185)
+      if (land.surface(sx, sz, y).water) return null
+      if (map.solid(sx, sz, y, y + 1.9, 0.185)) return null
+      if (map.ceiling(sx, sz, y + 0.05, 0.185) < y + 1.9) return null
+      return { x: sx, y, z: sz }
+    }
+    let spot = stand(tx, tz)
+    // 地图坐标有时落在地标中心或屋顶。向外找最近的可站立地面，保持角色状态不变。
+    for (let r = 2; !spot && r <= 110; r += 2) {
+      const steps = Math.ceil((PI * 2 * r) / 2.2)
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * PI * 2
+        spot = stand(tx + sin(a) * r, tz + cos(a) * r)
+        if (spot) break
+      }
+    }
+    if (!spot) return false
+    const p = person
+    const oldYaw = yaw
+    release()
+    fight.reset()
+    resetMotion(p)
+    p.avoid = p.rejoin = null
+    p.x = spot.x
+    p.z = spot.z
+    p.y = 0
+    if (p.kind !== 2) platforms.init(p)
+    else p.y = p.shadowY = spot.y
+    const dx = tx - p.x,
+      dz = tz - p.z
+    yaw = dx * dx + dz * dz > 0.01 ? Math.atan2(dx, dz) : oldYaw
+    p.a = yaw
+    rest(p)
+    pendingYaw = pendingPitch = 0
+    pitch = -0.08
+    elapsed = 0
+    normalHint = '已抵达 · ' + name
+    camera.reset()
+    menu.close()
+    menu.update(p.style, '', p.kind === 2)
+    updateButtons()
+    fight.select(p, yaw)
+    return true
+  }
+
+  function mountBike(bike) {
+    if (state !== 'walk' || !person || person.kind === 2) return false
+    const p = person
+    release()
+    fight.reset()
+    resetMotion(p)
+    p.kind = 2
+    p.y = bike.y || 0
+    p.a = Math.atan2(sin(bike.a), cos(bike.a))
+    yaw = p.a
+    p.phase = bike.phase || 0
+    p.run = 0
+    p.step = 0
+    p.weight = 1
+    p.low = p.quiet = p.gaitSpeed = 0
+    p.airborne = false
+    p.slide = null
+    p.avoid = p.rejoin = null
+    p.shadowY = p.y
+    ridingBike = bike
+    bike.taken = true
+    p.bikePaint = bike.paint
+    first = false
+    fast = false
+    velocity = vx = vz = 0
+    pendingYaw = pendingPitch = 0
+    pitch = -0.08
+    camera.reset()
+    menu.close()
+    menu.update(p.style, '', true)
+    updateButtons()
+    fight.select(p, yaw)
+    elapsed = 0
+    normalHint = touchJump
+      ? '摇杆骑行 · F 下车'
+      : 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · F 下车'
+    return true
+  }
+
+  function dismountBike() {
+    if (state !== 'walk' || !person || !ridingBike || person.kind !== 2) return false
+    const p = person,
+      bike = ridingBike
+    release()
+    fight.reset()
+    resetMotion(p)
+    p.kind = 0
+    p.style = 'brisk'
+    p.airborne = false
+    p.low = p.quiet = p.gaitSpeed = 0
+    p.slide = null
+    p.avoid = p.rejoin = null
+    rideBike: {
+      const fx = sin(p.a),
+        fz = cos(p.a)
+      bike.x = p.x
+      bike.z = p.z
+      bike.y = p.y || 0
+      bike.a = p.a
+      for (const [ox, oz] of [
+        [-fz * 0.62, fx * 0.62],
+        [fz * 0.62, -fx * 0.62],
+        [-fx * 0.9, -fz * 0.9],
+      ]) {
+        const bx = p.x + ox,
+          bz = p.z + oz,
+          by = p.y || 0,
+          y = land.surfaces.support(bx, bz, by + 0.31, 0.185)
+        if (
+          Math.abs(y - by) < 0.08 &&
+          !land.surfaces.solid(bx, bz, y, y + 1.9, 0.185) &&
+          !land.surface(bx, bz, y).water &&
+          land.surfaces.ceiling(bx, bz, y + 0.05, 0.185) >= y + 1.9
+        ) {
+          bike.x = bx
+          bike.z = bz
+          break rideBike
+        }
+      }
+    }
+    bike.taken = false
+    ridingBike = null
+    platforms.init(p)
+    rest(p)
+    yaw = p.a
+    fast = false
+    pendingYaw = pendingPitch = 0
+    pitch = -0.08
+    camera.reset()
+    menu.close()
+    menu.update(p.style, '', false)
+    updateButtons()
+    fight.select(p, yaw)
+    elapsed = 0
+    normalHint = touchJump
+      ? '摇杆移动 · 拖动转向'
+      : '空格二段跳 · G 调跳高 · V 跑步 · C 切视角 · L 锁定'
+    return true
+  }
+
+  function toggleBike() {
+    if (state !== 'walk' || !person || person.swimming) return false
+    if (person.kind === 2) return ridingBike ? dismountBike() : false
+    const bike = nearestParkedBike(person.x, person.z, person.y || 0)
+    if (bike) return mountBike(bike)
+    normalHint = '走近路边的滴滴青桔再按 F'
+    elapsed = 0
+    return false
   }
   return {
     scaleTime: fight.scaleTime,
@@ -906,6 +1362,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     frame,
     key,
     project,
+    teleportTo,
     get active() {
       return state !== 'air'
     },

@@ -1,5 +1,7 @@
-import { createRig, animateRig } from './rig.js'
+import { createRig, animateRig, animateSwim } from './rig.js'
 import { closeModels } from './people.js'
+import { parkedBikes } from './bikes.js'
+import { createParkedBikeInstances } from './bike-instances.js'
 import { population } from './students.js'
 import { createPose, samplePose } from './gait.js'
 import * as T from '../vendor/three.js'
@@ -22,6 +24,11 @@ export function campusLife(scene, land, software) {
   mesh.frustumCulled = false
   geom.boundingSphere = new T.Sphere(new T.Vector3(420, 10, 745), 980)
   scene.add(mesh)
+  const parkedInstances = createParkedBikeInstances(parkedBikes),
+    detailedBikes = new Set(),
+    parkedNear = []
+  scene.add(parkedInstances.mesh)
+  parkedInstances.sync(detailedBikes)
   const cube = new T.BoxGeometry().toNonIndexed(),
     oval = new T.IcosahedronGeometry(0.5, 0)
   const palette = new Map(),
@@ -31,6 +38,9 @@ export function campusLife(scene, land, software) {
     z = 0,
     c = 1,
     s = 0
+  let wheelieOn = false,
+    wheelieCos = 1,
+    wheelieSin = 0
   function origin(X, Z, a = 0) {
     x = X
     z = Z
@@ -77,17 +87,36 @@ export function campusLife(scene, land, software) {
       return
     }
     for (let j = 0; j < p.length; j += 3) {
-      const U = u + p[j] * w,
-        V = v + p[j + 2] * d * ct + p[j + 1] * h * st
-      xyz[ptr] = x + U * c + V * s
-      xyz[ptr + 1] = y + p[j + 1] * h * ct - p[j + 2] * d * st
-      xyz[ptr + 2] = z - U * s + V * c
-      const ny = ct * n[j + 1] - st * n[j + 2],
+      const U = u + p[j] * w
+      let V = v + p[j + 2] * d * ct + p[j + 1] * h * st
+      let Y = y + p[j + 1] * h * ct - p[j + 2] * d * st
+      let ny = ct * n[j + 1] - st * n[j + 2],
         nz = st * n[j + 1] + ct * n[j + 2]
+      if (wheelieOn) {
+        // 绕后轮接地点 (y=0, v=-0.585) 把整辆车和骑手一起翘起。
+        const dy = Y,
+          dv = V + 0.585
+        Y = dy * wheelieCos + dv * wheelieSin
+        V = -0.585 - dy * wheelieSin + dv * wheelieCos
+        const turned = ny * wheelieCos + nz * wheelieSin
+        nz = -ny * wheelieSin + nz * wheelieCos
+        ny = turned
+      }
+      xyz[ptr] = x + U * c + V * s
+      xyz[ptr + 1] = Y
+      xyz[ptr + 2] = z - U * s + V * c
       const k = 0.76 + 0.21 * ny - 0.145 * (c * n[j] + s * nz) + 0.101 * (c * nz - s * n[j])
       rgb[ptr++] = color.r * k
       rgb[ptr++] = color.g * k
       rgb[ptr++] = color.b * k
+    }
+  }
+  // 由 drawHuman 在画完地面影子之后、画车之前调用；0 表示放下前轮。
+  part.leanCycle = (angle = 0) => {
+    wheelieOn = angle !== 0
+    if (angle) {
+      wheelieCos = cos(angle)
+      wheelieSin = sin(angle)
     }
   }
   const ring = new T.TorusGeometry(0.355, 0.044, 3, 12).rotateY(PI / 2).toNonIndexed()
@@ -119,7 +148,21 @@ export function campusLife(scene, land, software) {
   const pose = createPose()
   const ink = 0x20304b
   function human(p, high, time, eye = null) {
-    const { x: X, z: Z, a, id: i, phase, kind, dist, shirt = coats[i % 8], run, step, weight } = p
+    const {
+      x: X,
+      z: Z,
+      a,
+      id: i,
+      phase,
+      kind,
+      dist,
+      shirt = coats[i % 8],
+      run,
+      step,
+      weight,
+      bikePaint = 0,
+      wheelie = 0,
+    } = p
     if (eye) origin(eye.x, eye.z, p.eyeView.yaw)
     else origin(X, Z, a)
     const cycle = kind === 2,
@@ -131,9 +174,13 @@ export function campusLife(scene, land, software) {
       heading = eye ? p.eyeView.yaw : a
       rightX = c
       rightZ = s
-      if (!cycle) animateRig(rig, p, pose, time)
+      if (!cycle) {
+        if (p.swimming) animateSwim(rig, p, pose, time)
+        else animateRig(rig, p, pose, time)
+      }
       rig.aboveGround = p.airborne ? Math.max(0, p.y - p.shadowY) : 0
-      close(i, phase, kind, shirt, pose, dist < 10, cycle ? null : rig, eye ? p : null, eye?.y)
+      close(i, phase, kind, shirt, pose, dist < 10, cycle ? null : rig, eye ? p : null, eye?.y, bikePaint, wheelie)
+      if (cycle) part.leanCycle(0)
       pivot()
       return
     }
@@ -232,9 +279,11 @@ export function campusLife(scene, land, software) {
       )
     }
     if (cycle) {
-      part(0, 0.58, 0, 0.13, 0.13, 1.26, 0xf9b52d)
+      const tint = bikePaint ? 0xff7a1f : 0x14d0b4
+      part(0, 0.58, 0, 0.13, 0.13, 1.26, tint)
       part(0, 0.82, 0.54, 0.08, 0.99, 0.1, ink, cube, -0.2)
-      part(0, 1.3, 0.47, 0.74, 0.09, 0.1, ink)
+      part(0, 1.3, 0.47, 0.74, 0.09, 0.1, tint)
+      part(0, 1.0, 0.6, 0.44, 0.28, 0.29, tint)
     }
   }
   function ringlet(X, Z, r, color, stretch = 1) {
@@ -345,6 +394,30 @@ export function campusLife(scene, land, software) {
         }
       }
     }
+    // 800 辆停靠单车：全部由 InstancedMesh 画轻量版；最近几辆再换成精细车模。
+    // 被骑走的车两者都不在这里画，骑行者会用同一套精细车模。
+    detailedBikes.clear()
+    parkedNear.length = 0
+    const detailedCount = software ? 4 : 10
+    for (const bike of parkedBikes) {
+      if (bike.taken) continue
+      const d = hypot(pos.x - bike.x, pos.z - bike.z, pos.y - (bike.y || 0) - 1.1)
+      if (d > (software ? 30 : 45)) continue
+      bike._distance = d
+      parkedNear.push(bike)
+    }
+    parkedNear.sort((a, b) => a._distance - b._distance)
+    const detailed = Math.min(detailedCount, parkedNear.length)
+    for (let i = 0; i < detailed; i++) {
+      const bike = parkedNear[i]
+      detailedBikes.add(bike)
+      const by = bike.y || 0,
+        begin = ptr
+      origin(bike.x, bike.z, bike.a)
+      close.bicycle(bike.phase, true, bike.paint)
+      if (by) for (let j = begin + 1; j < ptr; j += 3) xyz[j] += by
+    }
+    parkedInstances.sync(detailedBikes)
     for (let i = 0; i < 2; i++) {
       let p = (t * 7.3 + 125 * i) % 260,
         Z = i ? 910 + p : 1170 - p,
@@ -486,5 +559,6 @@ export function campusLife(scene, land, software) {
   }
   tick.crowd = crowd
   tick.visible = visible
+  tick.parked = parkedInstances
   return tick
 }

@@ -125,15 +125,17 @@ export function closeModels(part, cube, oval, pivot) {
       atan2(z - Z, y - Y),
     )
   }
-  function bicycle(frame, phase, detail) {
+  function bicycle(phase, detail, paint = 0) {
+    // 整车单一涂装：0 是青桔色，1 是滴滴橙。轮毂、车筐、车架同色，不混涂。
+    const frame = paint ? 0xff7a1f : 0x14d0b4
     for (const side of sides) {
       const v = 0.585 * side
       part(0, 0.38, v, 1, 1, 1, 0x192530, tread)
-      part(0, 0.38, v, 1, 1, 1, chrome, rim)
+      part(0, 0.38, v, 1, 1, 1, frame, rim)
       if (detail)
         for (let j = 0; j < 6; j++)
           part(0, 0.38, v, 0.011, 0.63, 0.011, chrome, cube, phase * 0.75 + (j * PI) / 6)
-      part(0, 0.38, v, 0.2, 0.07, 0.07, graphite)
+      part(0, 0.38, v, 0.2, 0.07, 0.07, frame)
       rod(0.053 * side, 0.38, -0.585, 0.38, 0.004, 0.032, graphite)
       rod(0.053 * side, 0.38, -0.585, 0.89, -0.154, 0.031, frame)
       rod(0.053 * side, 0.38, 0.585, 0.76, 0.465, 0.036, frame)
@@ -164,7 +166,16 @@ export function closeModels(part, cube, oval, pivot) {
     part(0, 1.25, 0.42, 0.63, 0.041, 0.045, chrome)
     part(0, 0.977, -0.17, 0.24, 0.087, 0.35, graphite, soft)
     part(0, 0.88, -0.255, 0.102, 0.042, 0.06, 0xff4434)
-    part(0, 1.14, 0.472, 0.087, 0.078, 0.087, sole, oval)
+    part(0, 1.14, 0.472, 0.087, 0.078, 0.087, 0xfff2d0, oval)
+    // 车筐与车架同色。
+    part(0, 1.05, 0.635, 0.44, 0.035, 0.27, frame)
+    part(0, 1.185, 0.775, 0.46, 0.255, 0.035, frame)
+    part(0, 1.185, 0.495, 0.42, 0.225, 0.032, frame)
+    for (const side of sides) part(0.225 * side, 1.185, 0.635, 0.034, 0.25, 0.27, frame)
+    part(0, 1.32, 0.775, 0.46, 0.032, 0.035, frame)
+    part(0, 1.32, 0.495, 0.42, 0.032, 0.032, frame)
+    for (const side of sides) part(0.225 * side, 1.32, 0.635, 0.035, 0.032, 0.28, frame)
+    part(0, 1.205, 0.793, 0.19, 0.05, 0.01, frame)
   }
   const axis = new Vector3(0, 1, 0),
     mid = new Vector3(),
@@ -188,9 +199,10 @@ export function closeModels(part, cube, oval, pivot) {
     sole,
     graphite,
   })
-  return function drawHuman(i, phase, kind, shirt, pose, detail, rig, viewer, eyeY) {
+  function drawHuman(i, phase, kind, shirt, pose, detail, rig, viewer, eyeY, paint = 0, wheelie = 0) {
     const cycle = kind === 2,
-      sport = kind === 1 || kind === 3
+      sport = kind === 1 || kind === 3,
+      lift = cycle ? min(1, max(0, wheelie / 0.52)) : 0
     const skin = i % 4 === 1 ? 0xf1b183 : 0xffc89e,
       hair = hairColors[i % 6],
       jeans = pants[i % 6],
@@ -199,11 +211,11 @@ export function closeModels(part, cube, oval, pivot) {
       foreground(viewer, rig, eyeY, shirt, skin, jeans, sport)
       return
     }
-    const h = cycle ? 1.06 : 0,
-      lean = cycle ? 0.47 : 0,
+    const h = cycle ? 1.06 + 0.035 * lift : 0,
+      lean = cycle ? 0.47 - 0.33 * lift : 0,
       bob = cycle ? 0 : pose.bob
-    const torso = cycle ? -0.02 : 0,
-      neck = cycle ? 0.135 : 0
+    const torso = cycle ? -0.02 - 0.09 * lift : 0,
+      neck = cycle ? 0.135 - 0.17 * lift : 0
     const hy = cycle ? h + 0.67 : 0,
       hz = cycle ? neck + 0.04 : 0
     const altitude = rig?.aboveGround || 0
@@ -211,19 +223,21 @@ export function closeModels(part, cube, oval, pivot) {
     const prone = (rig?.prone || 0) * (1 - min(1, flight * 3))
     const alarm = rig?.alarm || 0
     const grounded = rig ? max(0, 1 - (rig.root.y - 0.14) / 0.3) : 0
-    part(
-      0,
-      0.004 - altitude,
-      rig ? rig.root.z * max(flight, grounded) : 0,
-      cycle ? 0.77 : 0.69 - 0.17 * flight,
-      0.004,
-      cycle ? 2.09 : 0.61 + 0.51 * grounded + 0.99 * prone + 0.18 * flight,
-      0x63747a,
-      shadow,
-    )
-    if (cycle) bicycle([0xffad1a, 0x32a5da, 0xff634b][i % 3], phase, detail)
+    if (!rig?.swimming)
+      part(
+        0,
+        0.004 - altitude,
+        rig ? rig.root.z * max(flight, grounded) : 0,
+        cycle ? 0.77 : 0.69 - 0.17 * flight,
+        0.004,
+        cycle ? 2.09 : 0.61 + 0.51 * grounded + 0.99 * prone + 0.18 * flight,
+        0x63747a,
+        shadow,
+      )
+    if (cycle) part.leanCycle?.(wheelie)
+    if (cycle) bicycle(phase, detail, paint)
     else pivot(rig.root, rig.pelvis)
-    part(0, h, cycle ? -0.155 : 0, 0.364, 0.246, 0.283, jeans, soft)
+    part(0, h, cycle ? -0.155 - 0.085 * lift : 0, 0.364, 0.246, 0.283, jeans, soft)
     if (rig) pivot(rig.root, rig.chest)
     part(0, h + 0.24, torso, 0.452, 0.64, 0.326, shirt, jacket, lean)
     part(0, h + 0.525, neck, 0.171, 0.225, 0.18, skin, tube, lean)
@@ -319,7 +333,7 @@ export function closeModels(part, cube, oval, pivot) {
         part(0, 0, 0, 0.165, 0.151, 0.165, sport ? skin : jeans, oval)
         bone(knee, ankle, 0.141, sport ? skin : jeans)
         if (sport) part(0, -0.136, 0, 0.144, 0.157, 0.144, sole, tube)
-        if (bottom < 0.085 && altitude < 0.02) {
+        if (bottom < 0.085 && altitude < 0.02 && !rig.swimming) {
           pivot()
           const size = min(1, 1.08 - bottom * 13)
           part(ankle.x, 0.007, ankle.z + 0.054, 0.21 * size, 0.002, 0.345 * size, 0x495965, shadow)
@@ -342,7 +356,7 @@ export function closeModels(part, cube, oval, pivot) {
       rod(arm, 1.175, 0.156, 1.244, 0.417, 0.114, shirt)
       part(arm, 1.244, 0.417, 0.11, 0.15, 0.117, skin, soft)
       const xx = side * 0.159,
-        hip = -0.15
+        hip = -0.15 - 0.10 * lift
       const ankle = 0.487 + 0.178 * side * cos(phase),
         step = -0.066 + 0.178 * side * sin(phase)
       const dy = h - ankle,
@@ -367,5 +381,8 @@ export function closeModels(part, cube, oval, pivot) {
       )
       part(xx, ankle - 0.04, step - 0.056, 0.098, 0.042, 0.049, shirt)
     }
+    if (cycle) part.leanCycle?.(0)
   }
+  drawHuman.bicycle = bicycle
+  return drawHuman
 }

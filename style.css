@@ -1025,15 +1025,32 @@ p {
 #world {
   transition: filter 0.48s;
 }
+#world::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.55s;
+  background:
+    linear-gradient(180deg, #c2daf13b, transparent 30%, transparent 70%, #e1effb14),
+    radial-gradient(ellipse at 50% 48%, transparent 52%, #123a6240 118%);
+}
 #world.snowy {
-  filter: saturate(0.76) brightness(1.025);
+  filter: saturate(0.8) brightness(1.018) contrast(1.025);
+}
+#world.snowy::after {
+  opacity: 1;
 }
 #flurries {
   background: transparent;
   transition: background-color 0.45s;
 }
 .snowy + #flurries {
-  background-color: #a5c9ed21;
+  background-color: #a5c9ed1f;
+  background-image:
+    radial-gradient(100% 70% at 50% 100%, #eff8ff24, transparent 60%),
+    linear-gradient(180deg, #accbee14 0%, transparent 30%);
 }
 #snow[aria-pressed='true'],
 #weatherToggle[aria-pressed='true'] {
@@ -2606,5 +2623,327 @@ p {
     left:50%;
     transform:translateX(-50%);
     top:calc(var(--top) + 110px);
+  }
+}
+/* 骑行模式：和跑速同款的车速滑杆 */
+#bikeDock {
+  position: absolute;
+  right: calc(var(--right) + 92px);
+  bottom: var(--bottom);
+  width: var(--pace-width);
+  height: 44px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  column-gap: 8px;
+  padding: 0 8px 0 15px;
+  border: 1px solid #ffffffc2;
+  border-radius: 21px;
+  color: #143c64;
+  font-size: 13px;
+  font-weight: 650;
+  background: #f8fcfff2;
+  box-shadow: var(--shadow);
+  cursor: default;
+}
+#bikeDock output {
+  text-align: right;
+  color: #095fcf;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#onFoot #bikeDock #resetBikeSpeed {
+  min-height: 28px;
+  width: 28px;
+  padding: 0;
+  border: none;
+  color: #2967b4;
+  background: #e0edff;
+  box-shadow: none;
+}
+#resetBikeSpeed svg {
+  width: 16px;
+  height: 16px;
+}
+#bikeSpeed {
+  --pace-track: linear-gradient(to right, var(--blue) var(--filled), #c6d8ed var(--filled));
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+}
+#bikeSpeed::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--pace-track);
+}
+#bikeSpeed::-moz-range-track {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--pace-track);
+}
+#bikeSpeed::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -6px;
+  width: 18px;
+  height: 18px;
+  background: var(--blue);
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #09326666;
+}
+#bikeSpeed::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: var(--blue);
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #09326666;
+}
+#bikeSpeed:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+@media (pointer: fine) and (min-width: 801px) and (max-width: 1280px) and (min-height: 551px) {
+  #walkUI:has(#bikeDock:not([hidden])) :is(#walkHint, #fightHint) {
+    left: calc((100% - var(--pace-width) - 92px) / 2);
+  }
+}
+@media (pointer: fine) and (max-width: 1024px) {
+  #bikeDock {
+    padding: 0 6px 0 10px;
+    column-gap: 4px;
+  }
+}
+@media (pointer: coarse), (max-width: 800px), (max-height: 550px) {
+  #bikeDock {
+    bottom: var(--bottom);
+    right: var(--right);
+    width: clamp(140px, calc(46vw - var(--right)), 210px);
+    height: 45px;
+    padding: 0 9px 0 11px;
+    font-size: 12px;
+    column-gap: 3px;
+    border-radius: 17px;
+  }
+  #onFoot #bikeDock #resetBikeSpeed {
+    width: 24px;
+    min-height: 24px;
+  }
+}
+@media (max-width: 675px) and (min-height: 551px) {
+  #walkUI:has(#bikeDock:not([hidden])) #walkHint {
+    bottom: calc(var(--bottom) + 58px);
+    left: var(--left);
+    transform: none;
+    width: min(37vw, 176px);
+    padding: 6px 7px;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+  }
+}
+/* 游泳：水里用「泳姿」按钮切姿势，隐藏陆地的跑跳/动作/车速面板。 */
+#onFoot.swimming #paceDock,
+#onFoot.swimming #bikeDock,
+#onFoot.swimming #actionDock,
+#onFoot.swimming #jumpKey {
+  display: none !important;
+}
+#onFoot.swimming #run {
+  min-width: 92px;
+}
+/* 镜头真正沉到水面以下才加，不遮挡水上动作的观察。 */
+#onFoot.underwater::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 28%, #68d9de18 0%, #0c789257 45%, #042e46c4 100%),
+    linear-gradient(180deg, #1bafc029 0%, transparent 35%, transparent 70%, #031f35a6 100%);
+  box-shadow: inset 0 0 160px #021528a6;
+}
+/* M 地图：地图与目的地旁边并排一张按键速查卡。 */
+.panel:has(#map:not([hidden])) {
+  width: min(100%, 952px);
+}
+#map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-areas: 'areas areas' 'body keys' 'foot keys';
+  column-gap: 18px;
+  align-items: start;
+}
+#map > #areas {
+  grid-area: areas;
+}
+#map > .mapbody {
+  grid-area: body;
+  min-width: 0;
+}
+#map > .footnote {
+  grid-area: foot;
+}
+#mapKeys {
+  grid-area: keys;
+  align-self: start;
+  min-width: 0;
+  padding: 13px 13px 11px;
+  border: 1px solid #d3e5f2;
+  border-radius: 16px;
+  color: #375773;
+  background: linear-gradient(180deg, #f1f8fe 0%, #f8fcff 100%);
+}
+#mapKeys .keysHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+#mapKeys .keysHead b {
+  color: #123c62;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+#mapKeys .keysHead > span {
+  color: #718da5;
+  font-size: 10px;
+  white-space: nowrap;
+}
+#mapKeys kbd {
+  display: inline-block;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 5px;
+  border: 1px solid #c0d7e8;
+  border-bottom: 2px solid #a4bfd4;
+  border-radius: 5px;
+  color: #154463;
+  background: #fff;
+  font: 700 10.5px/17px ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+  text-align: center;
+  white-space: nowrap;
+}
+#mapKeys .keysHead kbd {
+  height: 17px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 15px;
+}
+#mapKeys .keysCols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 11px;
+}
+#mapKeys .keysCol {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+#mapKeys section {
+  min-width: 0;
+}
+#mapKeys h4 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 4px;
+  color: #1c69bd;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 18px;
+  letter-spacing: 0.02em;
+}
+#mapKeys h4::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #348fdb;
+}
+#mapKeys .walk h4 {
+  color: #187b65;
+}
+#mapKeys .walk h4::before {
+  background: #2aaa8c;
+}
+#mapKeys .bike h4 {
+  color: #b35b14;
+}
+#mapKeys .bike h4::before {
+  background: #f08a33;
+}
+#mapKeys .swim h4 {
+  color: #116e8c;
+}
+#mapKeys .swim h4::before {
+  background: #26a8c2;
+}
+#mapKeys ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#mapKeys li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  column-gap: 5px;
+  margin: 0;
+  color: #3c5d79;
+  font-size: 11px;
+  line-height: 1.52;
+}
+#mapKeys .kk {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 19px;
+}
+#mapKeys .keysGlobal {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 5px;
+  margin: 10px 0 0;
+  padding-top: 7px;
+  border-top: 1px solid #d5e6f3;
+  color: #57758e;
+  font-size: 10.5px;
+  line-height: 19px;
+}
+#mapKeys .keysGlobal kbd {
+  height: 18px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 16px;
+}
+#mapKeys .keysGlobal span {
+  margin-left: auto;
+  white-space: nowrap;
+}
+@media (max-width: 860px) {
+  .panel:has(#map:not([hidden])) {
+    width: min(100%, 600px);
+  }
+  #map {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'areas' 'body' 'keys' 'foot';
+    column-gap: 0;
+  }
+  #map > #mapKeys {
+    margin-top: 12px;
   }
 }

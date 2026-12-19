@@ -70,7 +70,6 @@ export function platformMotion(land) {
     if (floor > y + reach + 0.0001) return false
     const feet = max(floor, y)
     if (map.solid(x, z, feet, feet + body, radius)) return false
-    if (!p.airborne && floor < 0.1 && land.surface(x, z, 1.7).water) return false
     p.x = x
     p.z = z
     if (!p.airborne) {
@@ -120,7 +119,10 @@ export function platformMotion(land) {
     p.shadowY = floor
     if (p.vy <= 0 && next <= floor + 0.0001) {
       if (floor < 0.1 && land.surface(p.x, p.z, 1.7).water) {
-        restore(p)
+        // 落水不再传回上次站过的岸边，交给 walk 的水上状态接管。
+        p.waterHit = true
+        p.vy = p.jumpCount = p.airDuration = 0
+        p.airborne = false
         return
       }
       p.y = floor
