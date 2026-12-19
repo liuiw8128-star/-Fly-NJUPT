@@ -39,6 +39,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     person = null,
     previous = null,
     ridingBike = null,
+    ridingSwan = null,
     touch = null,
     pan = null,
     fast = false,
@@ -407,6 +408,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   }
   function pick() {
     if (ridingBike) dismountBike()
+    else if (ridingSwan) dismountSwan()
     if (state === 'air') {
       saved.copy(cam)
       enter()
@@ -451,6 +453,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   function exit() {
     if (state === 'air') return
     if (ridingBike) dismountBike()
+    else if (ridingSwan) dismountSwan()
     release()
     menu.close()
     if (person) resetMotion(person)
@@ -483,7 +486,13 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
             ? '冲刺'
             : '跑步'
     $('run').setAttribute('aria-pressed', String(swimming ? false : running))
-    $('run').title = swimming ? 'V 切换泳姿' : person.kind === 2 ? '切换骑行速度' : 'V 切换跑步'
+    $('run').title = swimming
+      ? 'V 切换泳姿'
+      : person.kind === 2
+        ? person.mount === 'swan'
+          ? '切换鹅速'
+          : '切换骑行速度'
+        : 'V 切换跑步'
     syncOdmHud(person)
   }
   function syncOdmHud(p) {
@@ -512,6 +521,8 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
               ? '收线拉回中…'
               : o.mode === 'glide'
                 ? '蹬墙弹开 · 右键再接一索'
+                : o.mode === 'land'
+                  ? '单膝落地 · 右键再接一索'
               : o.mode === 'cling'
                 ? '贴墙待发…'
                 : o.mode === 'miss'
@@ -576,6 +587,20 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   }
   // 路线上的骑行者直接点选时没有经过 F 上车，借一个未占用的青桔车位作为 TA 的座驾；
   // 这样 F 下车时沿用同一套 dismountBike，会把车留在脚边并恢复成步行角色。
+  function nearestRideableSwan(p, reach = 2.7) {
+    let best = null,
+      bestD = reach
+    for (const swan of life.swans || []) {
+      if (swan.state === 'ridden' || swan.state === 'falling') continue
+      const dx = swan.x - p.x,
+        dz = swan.z - p.z,
+        d = hypot(dx, dz)
+      if (d >= bestD || abs((swan.y || 0) - (p.y || 0)) > 1.25) continue
+      best = swan
+      bestD = d
+    }
+    return best
+  }
   function attachRiderBike(p) {
     if (ridingBike || p.kind !== 2) return
     if (!Number.isFinite(p.y)) p.y = 0
@@ -584,6 +609,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     if (!bike) return
     bike.taken = true
     p.bikePaint = bike.paint
+    p.mount = 'bike'
     ridingBike = bike
   }
   function select(p) {
@@ -596,6 +622,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     p.avoid = p.rejoin = null
     fight.select(p, yaw)
     attachRiderBike(p)
+    if (p.kind === 2) p.mount ||= 'bike'
     pitch = -0.08
     first = true
     fast = false
@@ -840,7 +867,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       !p.bikeJumpMode ||
       p.airborne ||
       p.swimming ||
-      !ridingBike
+      (!ridingBike && !ridingSwan)
     )
       return false
     if (!platforms.jump(p, menu.bikeJumpHeight)) return false
@@ -1234,6 +1261,149 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
               : 2.2 + velocity * 1.05)
     p.swimEffort += clamp((speedNow > 0.3 ? 1 : 0.28) - p.swimEffort, -dt * 4, dt * 4)
   }
+  // 黑天鹅坐骑：水面用脚蹼划行，划到浅滩会自动踩上陆地；走上岸后两条腿迈步；
+  // 跳起来后整只鹅离地并展开翅膀。所有高度都沿用现有平台碰撞，所以屋顶和斜坡也能正常落脚。
+  function gooseMove(p, dt, forward, shift, dx, dz) {
+    if (!(dt > 0)) return
+    const X = p.x,
+      Z = p.z
+    let env = p.airborne ? 'air' : land.water.depth(p.x, p.z) > 0.02 ? 'water' : 'land'
+    const speedFactor = env === 'water' ? 0.62 : env === 'air' ? 0.9 : 1,
+      fdx = dx * speedFactor,
+      fdz = dz * speedFactor
+    if (p.airborne) {
+      if (env === 'air' && land.water.depth(p.x, p.z) > 0.02) {
+        const oldVy = p.vy
+        p.airTime = (p.airTime || 0) + dt
+        p.actTime = (p.actTime || 0) + dt
+        p.fade = min(1, (p.fade || 0) + dt * 12)
+        p.vy -= 18 * dt
+        let next = p.y + (oldVy + p.vy) * 0.5 * dt
+        p.shadowY = 0
+        if (p.vy <= 0 && next <= 0) {
+          p.y = 0
+          p.vy = 0
+          p.airborne = false
+          p.jumpCount = 0
+          p.landTime = 0
+          p.landStrength = clamp(abs(oldVy) / 11, 0.22, 0.9)
+          p.act = ''
+          p.fade = p.actTime = 0
+        } else p.y = next
+      } else {
+        platforms.vertical(p, dt)
+        if (p.waterHit) p.waterHit = false
+      }
+    } else if (env === 'land' || env === 'water') {
+      if (env === 'land') platforms.vertical(p, dt)
+      else if (p.y !== 0) p.y += (0 - p.y) * min(1, dt * 6)
+    }
+    env = p.airborne ? 'air' : land.water.depth(p.x, p.z) > 0.02 ? 'water' : 'land'
+    if (env === 'water' && !p.airborne) {
+      p.y = p.y === 0 ? 0 : p.y + (0 - p.y) * min(1, dt * 6)
+      p.shadowY = 0
+    }
+    const distance = hypot(fdx, fdz) * dt,
+      steps = max(1, Math.ceil(distance / 0.16))
+    if (p.airborne) {
+      for (let j = 0; j < steps; j++) advance(p, (fdx * dt) / steps, (fdz * dt) / steps)
+    } else if (env === 'water') {
+      for (let j = 0; j < steps; j++) {
+        const nx = p.x + (fdx * dt) / steps,
+          nz = p.z + (fdz * dt) / steps
+        if (land.water.depth(nx, nz) > 0.02) {
+          p.x = nx
+          p.z = nz
+          continue
+        }
+        // 到浅滩了：直接登岸，不把人瞬移回别的岸边。
+        const y = land.surfaces.support(nx, nz, WATER_LEVEL + 0.86, 0.185)
+        if (
+          y <= WATER_LEVEL + 0.9 &&
+          !land.surfaces.solid(nx, nz, y, y + 1.9, 0.185) &&
+          land.surfaces.ceiling(nx, nz, y + 0.05, 0.185) >= y + 1.9
+        ) {
+          p.x = nx
+          p.z = nz
+          p.y = y
+          p.airborne = false
+          p.vy = p.jumpCount = 0
+          p.act = ''
+          p.fade = p.actTime = 0
+          p.landTime = 0
+          p.landStrength = 0.28
+          p.shadowY = y
+          env = 'land'
+          break
+        }
+        break
+      }
+    } else {
+      for (let j = 0; j < steps; j++) {
+        advance(p, (fdx * dt) / steps, (fdz * dt) / steps)
+        if (land.water.depth(p.x, p.z) > 0.02 && p.y <= WATER_LEVEL + 0.9) {
+          p.airborne = false
+          p.vy = p.jumpCount = 0
+          p.act = ''
+          p.fade = p.actTime = 0
+          p.landTime = 0
+          p.y = 0
+          p.shadowY = 0
+          env = 'water'
+          break
+        }
+        if (p.airborne) {
+          env = 'air'
+          break
+        }
+      }
+    }
+    if (!p.airborne) {
+      const wet = land.water.depth(p.x, p.z) > 0.02
+      env = wet ? 'water' : 'land'
+      if (wet) p.shadowY = 0
+      else if (!Number.isFinite(p.shadowY)) p.shadowY = p.y
+    } else env = 'air'
+    p.gooseEnv = env
+    velocity = hypot(p.x - X, p.z - Z) / max(0.001, dt)
+    p.gooseSpeed = velocity
+    p.gooseMoving = velocity > 0.06
+    p.a = yaw
+    if (p.airborne) p.phase += dt * (6.2 + min(4, velocity * 0.12))
+    else if (env === 'water') p.phase += dt * (2.4 + min(6, velocity * 0.45))
+    else p.phase += p.gooseMoving ? (hypot(p.x - X, p.z - Z) * 1.8) : dt * 0.85
+    if (!p.airborne) p.bikeTrick = false
+    fight.update(dt, X, Z)
+    // 翘头沿用单车的欠阻尼弹簧，但鹅的脖子和翅膀会有更大的余摆。
+    const targetWheelie = !p.airborne && !p.bikeJumpMode && keys.has('Space') && forward >= 0 ? WHEELIE_ANGLE : 0
+    const wSteps = max(1, Math.ceil(dt / 0.016)),
+      wTick = dt / wSteps
+    for (let wi = 0; wi < wSteps; wi++) {
+      const omega = targetWheelie ? 10.5 : 12.4,
+        zeta = targetWheelie ? 0.78 : 0.88,
+        accel = (targetWheelie - wheelie) * omega * omega - 2 * zeta * omega * wheelieVel
+      wheelieVel += accel * wTick
+      wheelie += wheelieVel * wTick
+    }
+    if (wheelie < 0) {
+      wheelie = 0
+      if (wheelieVel < 0) wheelieVel = 0
+    } else if (wheelie > WHEELIE_ANGLE * 1.1) {
+      wheelie = WHEELIE_ANGLE * 1.1
+      if (wheelieVel > 0) wheelieVel = 0
+    }
+    p.wheelie = wheelie
+    if (ridingSwan) {
+      ridingSwan.x = p.x
+      ridingSwan.z = p.z
+      ridingSwan.y = p.y
+      ridingSwan.a = p.a
+      ridingSwan.env = p.gooseEnv
+      ridingSwan.phase = p.phase
+      ridingSwan.gooseSpeed = velocity
+      ridingSwan.gooseMoving = p.gooseMoving
+    }
+  }
   function move(dt) {
     const p = person
     if (p.odm?.equipped) {
@@ -1251,6 +1421,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       !!p.odm?.equipped &&
       (p.odm.mode === 'reel' || p.odm.mode === 'reelTarget' || p.odm.mode === 'cling')
     const bike = p.kind === 2,
+      goose = bike && p.mount === 'swan',
       swimming = !!p.swimming
     const forward = clamp(
       y + down('KeyW') + down('ArrowUp') - down('KeyS') - down('ArrowDown'),
@@ -1292,6 +1463,9 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     } else if (swimming) {
       swimMove(p, dt, forward, side, shift)
     } else if (bike) {
+      if (goose) {
+        gooseMove(p, dt, forward, shift, dx, dz)
+      } else {
       if (dt > 0) {
         // 骑出屋檐后让整组单车和骑手受重力；落地时 platformMotion 会给出落地参数。
         platforms.vertical(p, dt)
@@ -1331,6 +1505,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
         if (wheelieVel > 0) wheelieVel = 0
       }
       p.wheelie = wheelie
+      }
     } else if (dt > 0) {
       const drive = fight.drive(dx, dz, yaw)
       stride(p, dt, drive ? drive[0] : dx, drive ? drive[1] : dz)
@@ -1350,16 +1525,23 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     const air = !!p.airborne
     const nearbyBike =
       !air && !bike && !p.swimming ? nearestParkedBike(p.x, p.z, p.y || 0) : null
+    const nearbySwan = !air && !bike ? nearestRideableSwan(p) : null
     const bikeHint =
-      bike && ridingBike
+      bike && (ridingBike || ridingSwan)
         ? touchJump
-          ? '摇杆骑行 · F 下车'
+          ? goose
+            ? '摇杆骑鹅 · F 下车'
+            : '摇杆骑行 · F 下车'
           : p.bikeJumpMode
             ? 'W 前进 · A/D 转向 · Shift 加速 · 空格 跳跃 · 1 翘头模式 · F 下车'
-            : 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · 1 跳跃模式 · F 下车'
+            : goose
+              ? 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · 1 振翅跳跃 · F 下车'
+              : 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · 1 跳跃模式 · F 下车'
         : nearbyBike
           ? '按 F 骑走滴滴青桔'
-          : ''
+          : nearbySwan
+            ? '按 F 骑走黑天鹅'
+            : ''
     const swimHint = p.swimming
       ? p.submerged
         ? 'WASD 潜游 · Shift 下潜 · 空格 上浮 · V 换泳姿'
@@ -1367,7 +1549,11 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       : ''
     const odmHint = p.odm?.equipped ? odm.hint(p) : ''
     const airText = bike
-      ? '单车腾空 ' + Math.max(0, p.y - (p.shadowY || 0)).toFixed(1) + ' m · 落地继续骑行'
+      ? (goose ? '天鹅展翅 ' : '单车腾空 ') +
+        Math.max(0, p.y - (p.shadowY || 0)).toFixed(1) +
+        ' m · 落地继续' +
+        (goose ? '骑鹅' : '骑行') +
+        ' · F 空中下车'
       : '高度 ' +
         p.y.toFixed(1) +
         ' m' +
@@ -1375,7 +1561,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     const heightText =
       odmHint ||
       odmNotice ||
-      (air ? airText : swimHint || bikeHint || normalHint)
+      (air ? airText : bikeHint || swimHint || normalHint)
     if ($('walkHint').textContent !== heightText) $('walkHint').textContent = heightText
     $('walkHint').hidden =
       menu.open ||
@@ -1420,7 +1606,22 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       text =
         (first ? '第一人称' : '第三人称') +
         ' · ' +
-        (p.bikeTrick ? (p.bikeJumpDir > 0 ? '单车后空翻' : '单车前空翻') : '单车腾空')
+        (goose
+          ? p.bikeTrick
+            ? p.bikeJumpDir > 0
+              ? '天鹅后空翻'
+              : '天鹅前空翻'
+            : '天鹅展翅'
+          : p.bikeTrick
+            ? p.bikeJumpDir > 0
+              ? '单车后空翻'
+              : '单车前空翻'
+            : '单车腾空')
+    else if (goose)
+      text =
+        (first ? '第一人称' : '第三人称') +
+        ' · ' +
+        (wheelie > 0.08 ? '翘头' : p.gooseEnv === 'water' ? '踏浪骑鹅' : '骑鹅漫步')
     if ($('action').textContent !== text) $('action').textContent = text
     if (bike) {
       const tip = $('bikeModeTip')
@@ -1509,6 +1710,10 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     fight.reset()
     resetMotion(p)
     p.kind = 2
+    p.mount = 'bike'
+    p.gooseEnv = null
+    p.gooseSpeed = 0
+    p.gooseMoving = false
     p.bikeJumpMode = false
     p.bikeTrick = false
     p.y = bike.y || 0
@@ -1533,6 +1738,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     pitch = -0.08
     camera.reset()
     menu.close()
+    menu.setMount('bike')
     menu.update(p.style, '', true)
     updateButtons()
     fight.select(p, yaw)
@@ -1543,27 +1749,111 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     return true
   }
 
-  function dismountBike() {
-    if (state !== 'walk' || !person || !ridingBike || person.kind !== 2) return false
-    const p = person,
-      bike = ridingBike
+  function mountSwan(swan) {
+    if (state !== 'walk' || !person || person.kind === 2 || !swan || swan.state === 'ridden' || swan.state === 'falling')
+      return false
+    const p = person
+    if (p.odm?.equipped) {
+      odm.cancel(p, { dropIt: true, restore: true })
+      p.odm = null
+    }
+    if (p.swimming) leaveSwimming(p, false)
     release()
     fight.reset()
     resetMotion(p)
+    p.kind = 2
+    p.mount = 'swan'
+    p.bikeJumpMode = false
+    p.bikeTrick = false
+    p.x = swan.x
+    p.z = swan.z
+    p.y = swan.y || 0
+    p.a = Math.atan2(sin(swan.a), cos(swan.a))
+    yaw = p.a
+    p.travelYaw = p.a
+    p.phase = swan.phase || 0
+    p.run = p.step = 0
+    p.weight = 1
+    p.low = p.quiet = p.gaitSpeed = 0
+    p.wheelie = 0
+    p.airborne = false
+    p.vy = p.jumpCount = 0
+    p.airTime = p.airDuration = p.landStrength = 0
+    p.slide = null
+    p.avoid = p.rejoin = null
+    p.shadowY = p.y
+    p.gooseEnv = land.water.depth(p.x, p.z) > 0.02 ? 'water' : 'land'
+    p.gooseSpeed = 0
+    p.gooseMoving = false
+    ridingSwan = swan
+    swan.state = 'ridden'
+    swan.env = p.gooseEnv
+    swan.wheelie = 0
+    first = false
+    fast = false
+    velocity = vx = vz = 0
+    pendingYaw = pendingPitch = 0
+    pitch = -0.08
+    camera.reset()
+    menu.close()
+    menu.setMount('swan')
+    menu.update(p.style, '', true)
+    updateButtons()
+    fight.select(p, yaw)
+    elapsed = 0
+    normalHint = touchJump
+      ? '摇杆骑鹅 · F 下车'
+      : 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · 1 振翅跳跃 · F 下车'
+    return true
+  }
+
+  function dismountBike() {
+    if (state !== 'walk' || !person || !ridingBike || person.kind !== 2) return false
+    const p = person,
+      bike = ridingBike,
+      wasAir = !!p.airborne,
+      keepVy = p.vy || 0,
+      keepAirDuration = p.airDuration || 0,
+      keepShadow = p.shadowY
+    release()
+    fight.reset()
+    if (wasAir) p.airborne = false
+    resetMotion(p)
     p.kind = 0
+    p.mount = null
     p.style = 'brisk'
     p.bikeJumpMode = false
     p.bikeTrick = false
-    p.airborne = false
     p.low = p.quiet = p.gaitSpeed = 0
     p.slide = null
     p.avoid = p.rejoin = null
+    if (wasAir) {
+      // 空中下车：不把人物 restore 回起跳点，保留离车瞬间的高度、竖直速度和水平余速。
+      p.airborne = true
+      p.vy = keepVy
+      p.jumpCount = 0
+      p.airTime = 0
+      p.airDuration = keepAirDuration || 0.72
+      p.act = 'jump'
+      p.actTime = 0
+      p.fade = 1
+      p.landTime = 0
+      p.landStrength = 0
+      p.shadowY = keepShadow
+    } else {
+      p.airborne = false
+      p.vy = p.jumpCount = 0
+      p.airTime = p.airDuration = 0
+      p.landTime = 0
+      p.landStrength = 0
+    }
     rideBike: {
       const fx = sin(p.a),
         fz = cos(p.a)
+      const placeY = wasAir ? Math.max(0, keepShadow || 0) : p.y || 0
       bike.x = p.x
       bike.z = p.z
-      bike.y = p.y || 0
+      bike.y = placeY
       bike.a = p.a
       for (const [ox, oz] of [
         [-fz * 0.62, fx * 0.62],
@@ -1572,7 +1862,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       ]) {
         const bx = p.x + ox,
           bz = p.z + oz,
-          by = p.y || 0,
+          by = placeY,
           y = land.surfaces.support(bx, bz, by + 0.31, 0.185)
         if (
           Math.abs(y - by) < 0.08 &&
@@ -1588,7 +1878,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     }
     bike.taken = false
     ridingBike = null
-    platforms.init(p)
+    if (!wasAir) platforms.init(p)
     rest(p)
     yaw = p.a
     fast = false
@@ -1596,22 +1886,126 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     pitch = -0.08
     camera.reset()
     menu.close()
+    menu.setMount('bike')
     menu.update(p.style, '', false)
     updateButtons()
     fight.select(p, yaw)
     elapsed = 0
     normalHint = touchJump
       ? '摇杆移动 · 拖动转向'
-      : '空格二段跳 · G 调跳高 · V 跑步 · C 切视角 · L 锁定'
+      : wasAir
+        ? '自由下落中 · 空格 可二段跳 · C 切视角'
+        : '按 F 骑走滴滴青桔 · 空格二段跳 · G 调跳高 · C 切视角'
+    return true
+  }
+
+  function dismountSwan() {
+    if (state !== 'walk' || !person || !ridingSwan || person.kind !== 2) return false
+    const p = person,
+      swan = ridingSwan,
+      wasAir = !!p.airborne,
+      keepVy = p.vy || 0,
+      keepAirDuration = p.airDuration || 0,
+      keepShadow = p.shadowY,
+      sx = p.x,
+      sy = p.y,
+      sz = p.z,
+      sa = p.a,
+      sphase = p.phase
+    release()
+    fight.reset()
+    if (wasAir) p.airborne = false
+    resetMotion(p)
+    p.kind = 0
+    p.mount = null
+    p.gooseEnv = null
+    p.gooseSpeed = 0
+    p.gooseMoving = false
+    p.style = 'brisk'
+    p.bikeJumpMode = false
+    p.bikeTrick = false
+    p.wheelie = 0
+    p.low = p.quiet = p.gaitSpeed = 0
+    p.slide = null
+    p.avoid = p.rejoin = null
+    if (wasAir) {
+      p.airborne = true
+      p.vy = keepVy
+      p.jumpCount = 0
+      p.airTime = 0
+      p.airDuration = keepAirDuration || 0.72
+      p.act = 'jump'
+      p.actTime = 0
+      p.fade = 1
+      p.landTime = 0
+      p.landStrength = 0
+      p.shadowY = keepShadow
+    } else {
+      p.airborne = false
+      p.vy = p.jumpCount = 0
+      p.airTime = p.airDuration = 0
+      p.landTime = 0
+      p.landStrength = 0
+    }
+    swan.x = sx
+    swan.z = sz
+    swan.y = sy
+    swan.a = sa
+    swan.phase = sphase
+    swan.wheelie = 0
+    swan.gooseSpeed = 0
+    swan.gooseMoving = false
+    if (wasAir) {
+      swan.state = 'falling'
+      swan.env = 'air'
+      swan.vy = keepVy
+    } else {
+      const wet = land.water.depth(sx, sz) > 0.02
+      swan.state = 'free'
+      swan.env = wet ? 'water' : 'land'
+      swan.vy = 0
+      if (wet) swan.y = 0
+    }
+    ridingSwan = null
+    if (!wasAir) {
+      if (land.water.depth(p.x, p.z) > 0.02) startSwimming(p)
+      else platforms.init(p)
+    }
+    rest(p)
+    yaw = p.a
+    fast = false
+    pendingYaw = pendingPitch = 0
+    pitch = -0.08
+    camera.reset()
+    menu.close()
+    menu.setMount('bike')
+    menu.update(p.style, '', false)
+    updateButtons()
+    fight.select(p, yaw)
+    elapsed = 0
+    normalHint = touchJump
+      ? '摇杆移动 · 拖动转向'
+      : wasAir
+        ? '自由下落中 · 空格 可二段跳 · C 切视角'
+        : '按 F 骑走黑天鹅 · 空格二段跳 · G 调跳高 · C 切视角'
     return true
   }
 
   function toggleBike() {
-    if (state !== 'walk' || !person || person.swimming) return false
-    if (person.kind === 2) return ridingBike ? dismountBike() : false
+    if (state !== 'walk' || !person) return false
+    if (person.kind === 2) return ridingBike ? dismountBike() : ridingSwan ? dismountSwan() : false
+    if (person.swimming) {
+      const swan = nearestRideableSwan(person, 3.1)
+      if (swan) return mountSwan(swan)
+      normalHint = '游近黑天鹅再按 F 骑上去'
+      elapsed = 0
+      return false
+    }
     const bike = nearestParkedBike(person.x, person.z, person.y || 0)
     if (bike) return mountBike(bike)
-    normalHint = '走近路边的滴滴青桔再按 F'
+    const swan = nearestRideableSwan(person)
+    if (swan) return mountSwan(swan)
+    normalHint = '走近路边的滴滴青桔或湖边的黑天鹅再按 F'
     elapsed = 0
     return false
   }

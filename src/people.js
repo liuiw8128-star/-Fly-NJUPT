@@ -5,9 +5,10 @@ import {
   BufferGeometry,
   Float32BufferAttribute,
   TorusGeometry,
+  IcosahedronGeometry,
 } from '../vendor/three.js'
 import { firstPerson } from './first-person.js'
-const { PI, sin, cos, hypot, atan2, sqrt, min, max } = Math
+const { PI, sin, cos, hypot, atan2, sqrt, min, max, abs } = Math
 const tau = PI * 2,
   sides = [-1, 1]
 const graphite = 0x243349,
@@ -42,6 +43,7 @@ function profile(rows, n = 8) {
   return g
 }
 export function closeModels(part, cube, oval, pivot) {
+  const down = new IcosahedronGeometry(0.5, 1)
   const soft = profile([
     [-0.5, 0],
     [-0.43, 0.41],
@@ -199,6 +201,165 @@ export function closeModels(part, cube, oval, pivot) {
     sole,
     graphite,
   })
+  // 黑天鹅坐骑：游水时划脚，上岸时两条橙腿迈步，腾空/翘头时展开整排飞羽。
+  // o 可以是骑乘中的玩家，也可以是 life.js 里的野生/下鹅后的天鹅状态。
+  function gooseFigure(o, phase = 0, detail = true) {
+    const env = o.gooseEnv || o.env || (o.airborne ? 'air' : 'water'),
+      air = env === 'air' || !!o.airborne,
+      water = !air && env === 'water',
+      ground = !air && !water,
+      lift = min(1, max(0, (o.wheelie || 0) / 0.52)),
+      stride = o.gooseSpeed || 0,
+      wave = sin(phase),
+      bob = air ? 0.02 * sin(phase * 0.75) : water ? 0.035 * sin(phase * 1.1) : 0.028 * sin(phase * 2),
+      base = (ground ? 0.69 : air ? 0.56 : 0.484) + bob,
+      plumage = detail ? down : oval,
+      top = base - 0.484
+    // 饱满的黑色躯干与向后散开的尾羽。
+    part(0, base, 0, 1.12, 0.805, 2.1, 0x142535, plumage)
+    const tailSwing = air ? 0.13 * sin(phase * 0.85) : 0.15 * sin(phase * 0.48)
+    for (let k = 0; k < 3; k++) {
+      const off = k - 1
+      part(
+        off * 0.2,
+        base + 0.18 + 0.035 * abs(off),
+        -1.02 - 0.04 * abs(off),
+        0.34,
+        0.16,
+        0.82,
+        k === 1 ? 0x2a4055 : 0x1d3042,
+        oval,
+        -0.17 + tailSwing + off * 0.13,
+      )
+    }
+    // 翅膀：平时收拢；翘头时像炫耀一样把飞羽慢慢展开，腾空时完全扇开。
+    const spread = air ? 1 : min(1, max(0.12, 0.11 + 0.93 * lift + 0.06 * (1 + sin(phase * 1.5))))
+    if (!detail || spread < 0.42) {
+      for (const side of sides) {
+        part(side * 0.383, base + 0.175, -0.126, 0.531, 0.517, 1.59, 0x263a4d, plumage, 0.17)
+        if (detail)
+          for (let k = 0; k < 4; k++)
+            part(
+              side * (0.438 - k * 0.035),
+              base + 0.23 + k * 0.043,
+              -0.411 - k * 0.135,
+              0.242,
+              0.221,
+              0.796,
+              k === 3 ? 0xd3dfe6 : k % 2 ? 0x213042 : 0x30475d,
+              oval,
+              0.32 + k * 0.067,
+            )
+      }
+    } else {
+      const beat = air ? sin(phase) : 0.25 * sin(phase * 1.5) * lift,
+        span = 0.55 + 1.08 * spread,
+        wingY = base + 0.22 + beat * 0.28
+      for (const side of sides) {
+        const cx = side * (0.27 + span * 0.5),
+          sweep = (air ? beat : 0.15) * 0.2
+        part(cx, wingY, -0.13, span, 0.16 + 0.05 * spread, 1.62, 0x263a4d, oval, 0.11 + sweep)
+        if (detail) {
+          for (let k = 0; k < 4; k++) {
+            const f = k / 3
+            part(
+              side * (0.5 + span * (0.22 + f * 0.24)),
+              wingY + 0.035 - 0.055 * k + beat * 0.035 * k,
+              -0.22 - 0.16 * k * spread,
+              0.48 + span * 0.22,
+              0.105,
+              1.12 - 0.2 * k,
+              k === 3 ? 0xd3dfe6 : k % 2 ? 0x213042 : 0x30475d,
+              oval,
+              0.24 + sweep + k * 0.075,
+            )
+          }
+        }
+      }
+    }
+    // S 形长颈：在地面和水面会左右摇摆；飞起来时向前伸平。
+    const neckRise = !air && o.mount === 'swan' ? 0.34 : 0,
+      neckBias = o.mount === 'swan' ? (air ? 0.12 : 0.24) : 0,
+      dip = air ? 0 : 0.19 * Math.pow(0.5 + 0.5 * sin(phase * 1.15 + 0.7), 4),
+      sway = air
+        ? 0.022 * sin(phase * 1.3)
+        : ((o.mount === 'swan' ? 0.16 : 0.1) + 0.07 * lift) * sin(phase * 0.82 + 0.4)
+    for (let j = 0; j < 10; j++) {
+      const k = j / 9
+      let nx, ny, nz
+      if (air) {
+        nx = sway * k * k * 0.4 + neckBias * k * k
+        ny = base + 0.17 + j * 0.067 + 0.018 * sin(phase * 0.8 + k)
+        nz = 0.58 + j * 0.064
+      } else {
+        nx = sway * k * k + neckBias * k * k
+        ny = 0.65 + top + j * 0.117 + neckRise * k - dip * k
+        nz = 0.575 + 0.213 * sin(k * 6) + 0.247 * k + dip * k
+      }
+      part(
+        nx,
+        ny,
+        nz,
+        0.234 - 0.063 * k,
+        0.244,
+        0.25,
+        0x16283b,
+        oval,
+      )
+    }
+    const headX = (air ? sway * 0.4 : sway) + neckBias,
+      headY = air
+        ? base + 0.17 + 9 * 0.067 + 0.018 * sin(phase * 0.8 + 1)
+        : 1.737 + top + neckRise - dip,
+      headZ = air ? 0.58 + 9 * 0.064 : 0.858 + dip
+    part(headX, headY, headZ, 0.348, 0.329, 0.462, 0x162430, detail ? down : oval)
+    part(headX, headY - 0.043, headZ + 0.303, 0.208, 0.135, 0.344, 0xf45841, oval, 0.12)
+    if (detail) {
+      part(headX, headY - 0.062, headZ + 0.39, 0.171, 0.116, 0.05, 0xffd9ab)
+      for (const s of sides)
+        part(headX + s * 0.152, headY + 0.034, headZ + 0.081, 0.047, 0.046, 0.045, 0xf5b868, oval)
+    }
+    // 两条腿：岸上踩自行车式的大步；水里悄悄划水；飞在天上时收向腹后。
+    if (ground) {
+      const moving = stride > 0.06 || o.gooseMoving
+      for (const s of sides) {
+        const ph = phase + (s > 0 ? 0 : PI),
+          swing = moving ? sin(ph) : 0.08 * sin(phase * 0.6 + s),
+          raise = moving ? max(0, cos(ph)) * 0.17 : 0.015,
+          hip = new Vector3(s * 0.27, base - 0.22, 0.1),
+          ankle = new Vector3(s * (0.49 + 0.025 * sin(ph)), 0.045 + raise, 0.13 + 0.25 * swing),
+          knee = new Vector3(
+            s * 0.57,
+            (hip.y + ankle.y) * 0.5 + 0.04,
+            (hip.z + ankle.z) * 0.5 + 0.13 + 0.04 * swing,
+          )
+        part(hip.x, hip.y, hip.z, 0.125, 0.145, 0.145, 0x1b2b3c, oval)
+        bone(hip, knee, 0.07, 0xc27c35, oval)
+        pivot()
+        bone(knee, ankle, 0.052, 0xd28a3e, oval)
+        pivot()
+        part(ankle.x, ankle.y - 0.025, ankle.z + 0.07, 0.18, 0.058, 0.34, 0xff7a2f, oval, 0.18 + swing * 0.16)
+      }
+    } else if (water) {
+      for (const s of sides) {
+        const kick = sin(phase * 2 + (s > 0 ? 0 : PI)),
+          hip = new Vector3(s * 0.28, base - 0.15, 0.06),
+          knee = new Vector3(s * 0.5, base - 0.26, 0.11 + 0.06 * kick),
+          ankle = new Vector3(s * 0.48, 0.145 + 0.07 * kick, 0.25 + 0.13 * kick)
+        bone(hip, knee, 0.06, 0xc27c35, oval)
+        pivot()
+        bone(knee, ankle, 0.05, 0xd28a3e, oval)
+        pivot()
+        part(ankle.x, ankle.y, ankle.z + 0.03, 0.18, 0.058, 0.34, 0xff7a2f, oval, 0.26 * kick)
+      }
+    } else {
+      for (const s of sides) {
+        part(s * 0.23, base - 0.22, -0.5, 0.115, 0.12, 0.68, 0xc27c35, oval, -0.28)
+        part(s * 0.23, base - 0.3, -0.86, 0.18, 0.058, 0.34, 0xff7a2f, oval, -0.2)
+      }
+    }
+  }
+
   function drawHuman(
     i,
     phase,
@@ -214,8 +375,10 @@ export function closeModels(part, cube, oval, pivot) {
     trickSpin = 0,
     trickTilt = 0,
     cycleLift = 0,
+    owner = null,
   ) {
     const cycle = kind === 2,
+      goose = cycle && owner?.mount === 'swan',
       sport = kind === 1 || kind === 3,
       lift = cycle ? min(1, max(0, wheelie / 0.52)) : 0
     const skin = i % 4 === 1 ? 0xf1b183 : 0xffc89e,
@@ -226,11 +389,13 @@ export function closeModels(part, cube, oval, pivot) {
       foreground(viewer, rig, eyeY, shirt, skin, jeans, sport)
       return
     }
-    const h = cycle ? 1.06 + 0.035 * lift : 0,
-      lean = cycle ? 0.47 - 0.33 * lift : 0,
+    const gooseAir = goose && !!(owner?.airborne || owner?.gooseEnv === 'air'),
+      gooseGround = goose && owner?.gooseEnv === 'land',
+      h = cycle ? 1.06 + 0.035 * lift + (gooseGround ? 0.18 : 0) : 0,
+      lean = cycle ? (goose ? 0.25 - 0.48 * lift - (gooseAir ? 0.08 : 0) : 0.47 - 0.33 * lift) : 0,
       bob = cycle ? 0 : pose.bob
-    const torso = cycle ? -0.02 - 0.09 * lift : 0,
-      neck = cycle ? 0.135 - 0.17 * lift : 0
+    const torso = cycle ? (goose ? -0.01 - 0.06 * lift : -0.02 - 0.09 * lift) : 0,
+      neck = cycle ? (goose ? 0.12 - 0.1 * lift : 0.135 - 0.17 * lift) : 0
     const hy = cycle ? h + 0.67 : 0,
       hz = cycle ? neck + 0.04 : 0
     const altitude = rig?.aboveGround || cycleLift || 0
@@ -238,7 +403,7 @@ export function closeModels(part, cube, oval, pivot) {
     const prone = (rig?.prone || 0) * (1 - min(1, flight * 3))
     const alarm = rig?.alarm || 0
     const grounded = rig ? max(0, 1 - (rig.root.y - 0.14) / 0.3) : 0
-    if (!rig?.swimming && !rig?.odmFlying)
+    if (!rig?.swimming && !rig?.odmFlying && !(goose && owner?.gooseEnv === 'water'))
       part(
         0,
         0.004 - altitude,
@@ -251,7 +416,8 @@ export function closeModels(part, cube, oval, pivot) {
       )
     if (cycle) part.leanCycle?.(wheelie)
     if (cycle) part.trickCycle?.(trickSpin, trickTilt)
-    if (cycle) bicycle(phase, detail, paint)
+    if (goose) gooseFigure(owner, phase, detail)
+    else if (cycle) bicycle(phase, detail, paint)
     else pivot(rig.root, rig.pelvis)
     part(0, h, cycle ? -0.155 - 0.085 * lift : 0, 0.364, 0.246, 0.283, jeans, soft)
     if (rig) pivot(rig.root, rig.chest)
@@ -361,41 +527,105 @@ export function closeModels(part, cube, oval, pivot) {
       }
       return
     }
-    // 骑车时手掌固定在车把上，脚踝跟随曲柄。
-    for (const side of sides) {
-      const arm = 0.247 * side,
-        sy = h + 0.411,
-        sz = torso + 0.144 * lean
-      rod(arm, sy, sz, 1.175, 0.156, 0.146, shirt)
-      part(arm, sy, sz, 0.156, 0.14, 0.16, shirt, soft)
-      part(arm, 1.175, 0.156, 0.133, 0.132, 0.127, shirt, oval)
-      rod(arm, 1.175, 0.156, 1.244, 0.417, 0.114, shirt)
-      part(arm, 1.244, 0.417, 0.11, 0.15, 0.117, skin, soft)
-      const xx = side * 0.159,
-        hip = -0.15 - 0.10 * lift
-      const ankle = 0.487 + 0.178 * side * cos(phase),
-        step = -0.066 + 0.178 * side * sin(phase)
-      const dy = h - ankle,
-        dv = step - hip,
-        len = hypot(dy, dv)
-      const bend = sqrt(max(0.0004, 0.421 ** 2 - (len * 0.5) ** 2)) / len
-      const kneeY = (h + ankle) * 0.5 + dv * bend,
-        kneeZ = (hip + step) * 0.5 + dy * bend
-      rod(xx, h, hip, kneeY, kneeZ, 0.183, jeans, thigh)
-      part(xx, kneeY, kneeZ, 0.165, 0.151, 0.165, jeans, oval)
-      rod(xx, kneeY, kneeZ, ankle, step, 0.141, jeans)
-      part(xx, ankle - 0.04, step + 0.066, 0.156, 0.145, 0.295, sole, soft)
-      part(
-        xx,
-        ankle - 0.087,
-        step + 0.066,
-        0.17,
-        0.044,
-        0.311,
-        i % 2 ? graphite : 0xcfd7dc,
-        outsole,
-      )
-      part(xx, ankle - 0.04, step - 0.056, 0.098, 0.042, 0.049, shirt)
+    if (goose) {
+      // 骑鹅：右手像马戏团领班一样高举挥舞，左手平时揽着鹅颈；翘头或腾空时两臂一起展开。
+      const sy = h + 0.411,
+        sz = torso + 0.144 * lean,
+        wave = sin(phase * 1.7),
+        free = gooseAir ? 1 : min(1, lift * 1.15)
+      for (const side of sides) {
+        const shoulder = new Vector3(side * 0.247, sy, sz)
+        let elbow, hand
+        if (side > 0) {
+          elbow = new Vector3(0.53, sy + 0.09 + 0.04 * wave, sz - 0.01)
+          hand = new Vector3(
+            0.88,
+            sy + 0.23 + 0.13 * sin(phase * 2.3) + (gooseAir ? 0.12 * sin(phase) : 0),
+            sz + 0.05,
+          )
+        } else {
+          const narrowElbow = new Vector3(-0.32, sy - 0.13, sz + 0.2),
+            narrowHand = new Vector3(-0.16, h + 0.18, 0.56),
+            broadElbow = new Vector3(-0.54, sy + 0.04 + (gooseAir ? 0.11 * sin(phase) : 0), sz - 0.04),
+            broadHand = new Vector3(-0.91, sy + 0.16 + 0.1 * wave, sz + 0.03)
+          elbow = narrowElbow.lerp(broadElbow, free)
+          hand = narrowHand.lerp(broadHand, free)
+        }
+        bone(shoulder, elbow, 0.146, shirt)
+        pivot()
+        part(shoulder.x, shoulder.y, shoulder.z, 0.156, 0.14, 0.16, shirt, soft)
+        part(elbow.x, elbow.y, elbow.z, 0.133, 0.132, 0.127, shirt, oval)
+        bone(elbow, hand, 0.114, shirt)
+        pivot()
+        part(hand.x, hand.y, hand.z, 0.11, 0.15, 0.117, skin, soft)
+        // 腿：左腿搭在鹅肩一侧、右腿垂在鹅身另一边；飞起来后两腿一起向后飘。
+        const hip = new Vector3(side * 0.155, h - 0.02, 0)
+        let knee, ankle
+        if (gooseAir) {
+          knee = new Vector3(side * 0.3, h - 0.02 + 0.04 * sin(phase + side), -0.28)
+          ankle = new Vector3(side * 0.265, h - 0.09 + 0.06 * sin(phase * 0.9 + side), -0.67)
+        } else if (side < 0) {
+          knee = new Vector3(-0.48, h - 0.06, 0.19)
+          ankle = new Vector3(-0.43, h - 0.42, 0.37 + 0.035 * sin(phase))
+        } else {
+          knee = new Vector3(0.47, h - 0.11, 0.1)
+          ankle = new Vector3(0.4, h - 0.5, -0.06 + 0.035 * sin(phase + PI))
+        }
+        bone(hip, knee, 0.183, jeans, thigh)
+        pivot()
+        part(knee.x, knee.y, knee.z, 0.165, 0.151, 0.165, jeans, oval)
+        bone(knee, ankle, 0.141, jeans)
+        pivot()
+        part(ankle.x, ankle.y - 0.04, ankle.z + 0.06, 0.156, 0.145, 0.295, sole, soft)
+        part(
+          ankle.x,
+          ankle.y - 0.087,
+          ankle.z + 0.06,
+          0.17,
+          0.044,
+          0.311,
+          i % 2 ? graphite : 0xcfd7dc,
+          outsole,
+        )
+        part(ankle.x, ankle.y - 0.04, ankle.z - 0.056, 0.098, 0.042, 0.049, shirt)
+      }
+    } else {
+      // 骑车时手掌固定在车把上，脚踝跟随曲柄。
+      for (const side of sides) {
+        const arm = 0.247 * side,
+          sy = h + 0.411,
+          sz = torso + 0.144 * lean
+        rod(arm, sy, sz, 1.175, 0.156, 0.146, shirt)
+        part(arm, sy, sz, 0.156, 0.14, 0.16, shirt, soft)
+        part(arm, 1.175, 0.156, 0.133, 0.132, 0.127, shirt, oval)
+        rod(arm, 1.175, 0.156, 1.244, 0.417, 0.114, shirt)
+        part(arm, 1.244, 0.417, 0.11, 0.15, 0.117, skin, soft)
+        const xx = side * 0.159,
+          hip = -0.15 - 0.10 * lift
+        const ankle = 0.487 + 0.178 * side * cos(phase),
+          step = -0.066 + 0.178 * side * sin(phase)
+        const dy = h - ankle,
+          dv = step - hip,
+          len = hypot(dy, dv)
+        const bend = sqrt(max(0.0004, 0.421 ** 2 - (len * 0.5) ** 2)) / len
+        const kneeY = (h + ankle) * 0.5 + dv * bend,
+          kneeZ = (hip + step) * 0.5 + dy * bend
+        rod(xx, h, hip, kneeY, kneeZ, 0.183, jeans, thigh)
+        part(xx, kneeY, kneeZ, 0.165, 0.151, 0.165, jeans, oval)
+        rod(xx, kneeY, kneeZ, ankle, step, 0.141, jeans)
+        part(xx, ankle - 0.04, step + 0.066, 0.156, 0.145, 0.295, sole, soft)
+        part(
+          xx,
+          ankle - 0.087,
+          step + 0.066,
+          0.17,
+          0.044,
+          0.311,
+          i % 2 ? graphite : 0xcfd7dc,
+          outsole,
+        )
+        part(xx, ankle - 0.04, step - 0.056, 0.098, 0.042, 0.049, shirt)
+      }
     }
     if (cycle) {
       part.trickCycle?.(0, 0)
@@ -403,5 +633,6 @@ export function closeModels(part, cube, oval, pivot) {
     }
   }
   drawHuman.bicycle = bicycle
+  drawHuman.goose = gooseFigure
   return drawHuman
 }

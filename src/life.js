@@ -369,6 +369,7 @@ export function campusLife(scene, land, software) {
         trickSpin,
         trickTilt,
         cycleLift,
+        p,
       )
       if (!eye && !cycle && p.odm?.equipped) drawOdmGear(p, time)
       if (cycle) part.leanCycle(0)
@@ -580,6 +581,20 @@ export function campusLife(scene, land, software) {
   const petal = new T.OctahedronGeometry(0.5, 0)
   const down = new T.IcosahedronGeometry(0.5, 1)
   const dorms = land.dorms
+  // 4 只黑天鹅共用一套可接管状态：wild 沿湖面巡游，ridden 跟着玩家，falling 是空中下车后自由坠落。
+  const swans = Array.from({ length: 4 }, (_, i) => ({
+    id: i,
+    state: 'wild',
+    env: 'water',
+    x: 548 + (13 + i * 2.3),
+    z: 1151,
+    y: 0,
+    a: 0,
+    phase: i * 0.9,
+    vy: 0,
+    wheelie: 0,
+    gooseSpeed: 0,
+  }))
   const wake = [],
     spray = []
   let lastDrop = 0
@@ -750,64 +765,56 @@ export function campusLife(scene, land, software) {
         }
       }
     }
-    // 黑天鹅沿原路径游动。翼羽和颈部的起伏与水面相连。
-    if (near(548, 1151, 180))
-      for (let i = 0; i < 4; i++) {
-        let a = t * 0.14 + i * 0.38,
-          X = 548 + (13 + i * 2.3) * cos(a),
-          Z = 1151 + (7 + i * 1.45) * sin(a)
-        const dir = Math.atan2(-sin(a) * 1.7, cos(a))
-        for (let j = 1; j <= 2; j++)
-          ringlet(
-            X - j * sin(dir),
-            Z - j * cos(dir),
-            0.65 + j * 0.37 + 0.09 * sin(3 * t + i),
-            0xade4ed,
-            0.64,
-          )
-        origin(X, Z, dir)
-        const bob = 0.031 * sin(2 * t + i),
-          fine = near(X, Z, 54) && ptr / 3 < cap - 6100
-        part(0, 0.484 + bob, 0, 1.12, 0.805, 2.1, 0x142535, fine ? down : oval)
-        if (fine) {
-          for (let side of [-1, 1]) {
-            part(side * 0.383, 0.659 + bob, -0.126, 0.531, 0.517, 1.59, 0x263a4d, down, 0.17)
-            for (let k = 0; k < 4; k++)
-              part(
-                side * (0.438 - k * 0.035),
-                0.714 + k * 0.043 + bob,
-                -0.411 - k * 0.135,
-                0.242,
-                0.221,
-                0.796,
-                k === 3 ? 0xd3dfe6 : k % 2 ? 0x213042 : 0x30475d,
-                oval,
-                0.32 + k * 0.067,
-              )
+    // 黑天鹅：wild 沿湖面巡游；被骑走时交给玩家模型；free / falling 留在原地或坠落。
+    if (near(548, 1151, 185))
+      for (const sw of swans) {
+        const i = sw.id
+        if (sw.state === 'wild') {
+          const a = t * 0.14 + i * 0.38
+          sw.x = 548 + (13 + i * 2.3) * cos(a)
+          sw.z = 1151 + (7 + i * 1.45) * sin(a)
+          sw.a = Math.atan2(-sin(a) * 1.7, cos(a))
+          sw.y = 0
+          sw.env = 'water'
+          sw.phase = t * 2.2 + i * 0.9
+          sw.gooseSpeed = 1
+        } else if (sw.state === 'falling') {
+          sw.vy -= 18 * dt
+          const next = sw.y + sw.vy * dt
+          const water = land.water.depth(sw.x, sw.z) > 0.02
+          const floor = water ? 0 : land.surfaces.support(sw.x, sw.z, sw.y + 0.31, 0.28)
+          sw.phase = (sw.phase || 0) + dt * 7
+          sw.gooseSpeed = 1
+          if (sw.vy <= 0 && next <= floor + 0.02) {
+            sw.y = floor
+            sw.vy = 0
+            sw.state = 'free'
+            sw.env = water ? 'water' : 'land'
+          } else {
+            sw.y = next
+            sw.env = 'air'
           }
+        } else if (sw.state === 'free') {
+          sw.phase = (sw.phase || 0) + dt * (sw.env === 'land' ? 0.8 : 1.2)
+          sw.gooseSpeed = 0
         }
-        const dip = 0.204 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.46 + i * 1.9), 4)
-        for (let j = 0; j < 10; j++) {
-          const k = j / 9
-          part(
-            0,
-            0.65 + j * 0.117 + bob - dip * k,
-            0.575 + 0.213 * sin(k * 6) + 0.247 * k + dip * k,
-            0.234 - 0.063 * k,
-            0.244,
-            0.25,
-            0x16283b,
-            oval,
-          )
+        if (sw.state === 'ridden') continue
+        if (sw.state === 'wild') {
+          const dir = sw.a
+          for (let j = 1; j <= 2; j++)
+            ringlet(
+              sw.x - j * sin(dir),
+              sw.z - j * cos(dir),
+              0.65 + j * 0.37 + 0.09 * sin(3 * t + i),
+              0xade4ed,
+              0.64,
+            )
         }
-        const head = 1.737 + bob - dip
-        part(0, head, 0.858 + dip, 0.348, 0.329, 0.462, 0x162430, fine ? down : oval)
-        part(0, head - 0.043, 1.161 + dip, 0.208, 0.135, 0.344, 0xf45841, oval, 0.12)
-        if (fine) {
-          part(0, head - 0.062, 1.248 + dip, 0.171, 0.116, 0.05, 0xffd9ab)
-          for (let s of [-1, 1])
-            part(s * 0.152, head + 0.034, 0.939 + dip, 0.047, 0.046, 0.045, 0xf5b868, oval)
-        }
+        origin(sw.x, sw.z, sw.a)
+        sw.wheelie = 0
+        sw.gooseMoving = sw.state === 'wild'
+        const fine = near(sw.x, sw.z, 54) && ptr / 3 < cap - 6100
+        close.goose(sw, sw.phase || 0, fine)
       }
     // 不同楼层按不同时间点亮。
     if (light > 0.09)
@@ -845,5 +852,6 @@ export function campusLife(scene, land, software) {
   tick.crowd = crowd
   tick.visible = visible
   tick.parked = parkedInstances
+  tick.swans = swans
   return tick
 }

@@ -79,13 +79,13 @@
   </div>
   <div id="bikeDock" role="group" aria-label="骑行模式、车速和单车跳跃高度调节" hidden>
    <span id="bikeModeTip" data-mode="wheelie" aria-live="polite">翘头模式 · 按 1 切跳跃</span>
-   <label for="bikeSpeed">车速</label>
+   <label for="bikeSpeed" id="bikeSpeedLabel">车速</label>
    <input id="bikeSpeed" type="range" min="3" max="1000" step="0.1" value="5.6" aria-label="调节骑行速度">
    <output id="bikeSpeedReadout" for="bikeSpeed">5.6 m/s</output>
    <button id="resetBikeSpeed" type="button" title="恢复默认车速 5.6 m/s" aria-label="恢复默认车速 5.6 米每秒">
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3v5h5M3 8a7 7 0 1 1 1.1 7"/></svg>
    </button>
-   <label for="bikeJump">跳高</label>
+   <label for="bikeJump" id="bikeJumpLabel">跳高</label>
    <input id="bikeJump" type="range" min="0.5" max="60" step="0.5" value="3" aria-label="调节单车跳跃高度，独立于步行跳高">
    <output id="bikeJumpReadout" for="bikeJump">3.0 m</output>
    <button id="resetBikeJump" type="button" title="恢复默认单车跳高 3.0 m" aria-label="恢复默认单车跳高 3 米">
@@ -209,14 +209,14 @@
    </div>
    <div class="keysCol">
     <section class="keyGroup bike">
-     <h4>骑行</h4>
+     <h4>骑行 / 骑鹅</h4>
      <ul>
-      <li><span class="kk"><kbd>F</kbd></span><span>靠近单车：上车 / 下车</span></li>
+      <li><span class="kk"><kbd>F</kbd></span><span>单车 / 黑天鹅：上下车</span></li>
       <li><span class="kk"><kbd>W</kbd><kbd>S</kbd></span><span>前进 / 后退</span></li>
       <li><span class="kk"><kbd>A</kbd><kbd>D</kbd></span><span>左右转向</span></li>
       <li><span class="kk"><kbd>Shift</kbd></span><span>加速（最高 1000）</span></li>
       <li><span class="kk"><kbd>1</kbd></span><span>翘头模式 ⇄ 跳跃模式</span></li>
-      <li><span class="kk"><kbd>空格</kbd></span><span>翘头模式：按住翘头 / 跳跃模式：连车起跳</span></li>
+      <li><span class="kk"><kbd>空格</kbd></span><span>翘头模式：按住翘头 / 跳跃模式：连车、连鹅起跳</span></li>
       <li><span class="kk"><kbd>C</kbd></span><span>切换镜头</span></li>
      </ul>
     </section>

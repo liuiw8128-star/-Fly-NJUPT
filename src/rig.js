@@ -967,6 +967,100 @@ export function animateSwim(rig, p, pose, time) {
   return rig
 }
 
+// 在普通骨架和特技姿势之间做可逆混合：先存一份关节快照，再让当前 rig 向它插值。
+function snapshotPose(rig) {
+  return {
+    root: rig.root.clone(),
+    pelvis: rig.pelvis.clone(),
+    chest: rig.chest.clone(),
+    face: rig.face.clone(),
+    head: rig.head.clone(),
+    fist: rig.fist || 0,
+    limbs: rig.limbs.map((l) => ({
+      shoulder: l.shoulder.clone(),
+      elbow: l.elbow.clone(),
+      hand: l.hand.clone(),
+      hip: l.hip.clone(),
+      knee: l.knee.clone(),
+      ankle: l.ankle.clone(),
+      shoe: l.shoe.clone(),
+      bottom: l.bottom,
+    })),
+  }
+}
+function blendToPose(rig, snap, k) {
+  if (k <= 0) return
+  rig.root.lerp(snap.root, k)
+  rig.pelvis.slerp(snap.pelvis, k)
+  rig.chest.slerp(snap.chest, k)
+  rig.face.slerp(snap.face, k)
+  rig.head.lerp(snap.head, k)
+  rig.fist = (rig.fist || 0) + (snap.fist - (rig.fist || 0)) * k
+  for (let i = 0; i < rig.limbs.length; i++) {
+    const l = rig.limbs[i],
+      s = snap.limbs[i]
+    l.shoulder.lerp(s.shoulder, k)
+    l.elbow.lerp(s.elbow, k)
+    l.hand.lerp(s.hand, k)
+    l.hip.lerp(s.hip, k)
+    l.knee.lerp(s.knee, k)
+    l.ankle.lerp(s.ankle, k)
+    l.shoe.slerp(s.shoe, k)
+    l.bottom += (s.bottom - l.bottom) * k
+  }
+}
+// 平地收束的超级英雄式缓冲：右膝下沉、右脚后收，左脚前踏；右手握刀点到地面，左臂带刀后摆。
+function groundHeroPose(rig, time = 0) {
+  const { root, pelvis, chest, face, head, limbs } = rig
+  const zw = new Vector3(0, 0, 1),
+    d1 = new Vector3(),
+    d2 = new Vector3(),
+    qq = new Quaternion(),
+    footDir = new Quaternion().setFromAxisAngle(right, PI / 2),
+    wobble = 0.012 * sin(time * 6)
+  root.set(0, 0.46 + wobble, 0.035)
+  pelvis.setFromAxisAngle(right, 0.23)
+  qq.setFromAxisAngle(zw, 0.06)
+  pelvis.premultiply(qq)
+  chest.setFromAxisAngle(right, 1.0)
+  qq.setFromAxisAngle(zw, -0.14)
+  chest.premultiply(qq)
+  face.copy(chest)
+  qq.setFromAxisAngle(right, 0.16 - 1.0)
+  face.multiply(qq)
+  head.set(0, 0.558, 0).applyQuaternion(chest).add(root)
+  head.add(new Vector3(0, 0.186, 0.04).applyQuaternion(face))
+  for (const l of limbs) {
+    const s = l.side
+    l.shoulder.set(0.246 * s, 0.419, 0).applyQuaternion(chest).add(root)
+    l.hip.set(0.103 * s, 0, 0).applyQuaternion(pelvis).add(root)
+    if (s > 0) {
+      // 右臂垂直向下撑地，刀尖点地。
+      d1.set(0.14 + 0.02 * sin(time * 5), -0.95, 0.28)
+      d2.set(0.02, -0.995, 0.08)
+    } else {
+      // 左臂向后上方张开，借前臂的刀平衡。
+      d1.set(-0.78, 0.22 + 0.03 * sin(time * 4), -0.58)
+      d2.set(-0.32, 0.72, -0.61)
+    }
+    l.elbow.copy(l.shoulder).add(d1.normalize().multiplyScalar(0.282))
+    l.hand.copy(l.elbow).add(d2.normalize().multiplyScalar(0.257))
+    if (s > 0) {
+      // 右腿单膝贴地后收，小腿横向后拖。
+      d1.set(0.12, -0.86, 0.49)
+      d2.set(-0.04, 0.08, -0.995)
+    } else {
+      // 左腿大步前踏，膝盖高提，脚掌踩实地面。
+      d1.set(-0.09, 0.16, 0.98)
+      d2.set(0.07, -0.985, -0.16)
+    }
+    l.knee.copy(l.hip).add(d1.normalize().multiplyScalar(0.412))
+    l.ankle.copy(l.knee).add(d2.normalize().multiplyScalar(0.412))
+    l.shoe.copy(pelvis).multiply(footDir)
+    l.bottom = l.ankle.y - 0.1
+  }
+  rig.fist = 0.72
+}
 // 立体机动装置：收束时压低重心、绷直双腿，一膝屈起，双臂后掠像展开的翼；
 // 仅钩住/瞄准时伸臂指向前方；拉人拉车时双手交替收线。
 export function animateOdm(rig, p, pose, time) {
@@ -980,6 +1074,19 @@ export function animateOdm(rig, p, pose, time) {
     d2 = new Vector3(),
     zAxis = new Vector3(0, 0, 1),
     foot = new Quaternion().setFromAxisAngle(right, PI / 2)
+  if (mode === 'land') {
+    const total = Math.max(0.12, o.landMax || 0.46),
+      progress = 1 - Math.max(0, Math.min(1, (o.landT || 0) / total))
+    let k = Math.max(0, Math.min(1, (progress - 0.04) / 0.78))
+    k = k * k * (3 - 2 * k)
+    const basePose = snapshotPose(rig)
+    groundHeroPose(rig, o.clock || time || 0)
+    blendToPose(rig, basePose, k)
+    rig.odmFlying = false
+    rig.odmPose = 'groundLand'
+    rig.flow = null
+    return rig
+  }
   if (mode === 'reel' || mode === 'glide') {
     rig.swimming = false
     rig.odmFlying = true
@@ -994,6 +1101,8 @@ export function animateOdm(rig, p, pose, time) {
     }
     // 收束后段先翻身让脚朝墙；蹬墙后 gliding 再从屈膝缓冲展开回飞行姿态。
     const flip = mode === 'reel' && o.reel?.wall ? ease01((o.reel.t - 0.5) / 0.45) : 0,
+      groundTouch = mode === 'reel' && !!o.reel && !o.reel.wall,
+      groundFlip = groundTouch ? ease01((o.reel.t - 0.48) / 0.46) : 0,
       glideProgress =
         mode === 'glide' ? Math.max(0, Math.min(1, 1 - (o.glideT || 0) / 0.24)) : 0,
       recover = mode === 'glide' ? ease01(glideProgress) : 0,
@@ -1065,6 +1174,13 @@ export function animateOdm(rig, p, pose, time) {
       }
       l.shoe.copy(pelvis).multiply(foot)
       l.bottom = l.ankle.y - 0.1
+    }
+    if (groundFlip > 0.001) {
+      const flightPose = snapshotPose(rig)
+      groundHeroPose(rig, t)
+      blendToPose(rig, flightPose, 1 - groundFlip)
+      rig.odmFlying = false
+      rig.odmPose = 'groundLand'
     }
     return rig
   }

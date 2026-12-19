@@ -54,6 +54,9 @@ export function actionMenu(onSelect) {
   const jump = document.getElementById('jumpHeight')
   const jumpReadout = document.getElementById('jumpReadout')
   const jumpKey = document.getElementById('jumpKey')
+  const bikeSpeedLabel = document.getElementById('bikeSpeedLabel')
+  const bikeJumpLabel = document.getElementById('bikeJumpLabel')
+  let mountKind = 'bike'
   function tune(key, inputs, resetButtons, render) {
     const primary = inputs[0]
     try {
@@ -97,12 +100,23 @@ export function actionMenu(onSelect) {
   })
   tune('njupt-bike-speed', [bikeSpeed], ['resetBikeSpeed'], (value) => {
     bikeReadout.textContent = value + ' m/s'
-    bikeSpeed.setAttribute('aria-valuetext', value + ' 米每秒')
+    bikeSpeed.setAttribute('aria-valuetext', (mountKind === 'swan' ? '骑鹅速度 ' : '骑行速度 ') + value + ' 米每秒')
   })
   tune('njupt-bike-jump-height', [bikeJump], ['resetBikeJump'], (value) => {
     bikeJumpReadout.textContent = value + ' m'
-    bikeJump.setAttribute('aria-valuetext', '单车跳高 ' + value + ' 米')
+    bikeJump.setAttribute('aria-valuetext', (mountKind === 'swan' ? '黑天鹅跳高 ' : '单车跳高 ') + value + ' 米')
   })
+  function setMount(kind) {
+    mountKind = kind === 'swan' ? 'swan' : 'bike'
+    const swan = mountKind === 'swan'
+    bikeSpeedLabel.textContent = swan ? '鹅速' : '车速'
+    bikeJumpLabel.textContent = swan ? '鹅跃' : '跳高'
+    bikeDock.setAttribute('aria-label', swan ? '黑天鹅坐骑：鹅速和鹅跃高调节' : '骑行模式、车速和单车跳跃高度调节')
+    bikeSpeed.setAttribute('aria-label', swan ? '调节黑天鹅前进速度' : '调节骑行速度')
+    bikeJump.setAttribute('aria-label', swan ? '调节黑天鹅跳跃高度，独立于步行跳高' : '调节单车跳跃高度，独立于步行跳高')
+    document.getElementById('resetBikeSpeed').title = swan ? '恢复默认鹅速 5.6 m/s' : '恢复默认车速 5.6 m/s'
+    document.getElementById('resetBikeJump').title = swan ? '恢复默认鹅跃高 3.0 m' : '恢复默认单车跳高 3.0 m'
+  }
   tune('njupt-jump-height', [jump, heightSlider], ['resetJumpHeight', 'resetHeight'], (value) => {
     heightReadout.textContent = jumpReadout.textContent = value + ' m'
     heightSlider.setAttribute('aria-valuetext', '每段 ' + value + ' 米')
@@ -186,6 +200,7 @@ export function actionMenu(onSelect) {
     get jumpHeight() {
       return jump.valueAsNumber
     },
+    setMount,
     update,
   }
 }

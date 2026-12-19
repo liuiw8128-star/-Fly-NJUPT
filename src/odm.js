@@ -132,6 +132,8 @@ export function createOdm({ land, life, platforms, onHint }) {
     o.elev = 0
     o.timer = 0
     o.glideT = 0
+    o.landT = 0
+    o.landMax = 0
     o.fling = null
   }
 
@@ -196,6 +198,8 @@ export function createOdm({ land, life, platforms, onHint }) {
       reel: null,
       fling: null,
       glideT: 0,
+      landT: 0,
+      landMax: 0,
       vent: 0,
       success: null,
       successT: 0,
@@ -230,7 +234,8 @@ export function createOdm({ land, life, platforms, onHint }) {
       sy,
       sz,
       ex,
-      ey: ey - 0.86,
+      // 平面的脚底基准直接收在落脚高度；视觉中心由落地姿态的 root 高度平滑下蹲，末帧不会再弹起。
+      ey: wall ? ey - 0.86 : floor,
       ez,
       t: 0,
       duration: clamp(0.16 + dist / 62, 0.22, 0.9),
@@ -313,6 +318,7 @@ export function createOdm({ land, life, platforms, onHint }) {
     // 顶点朝上的地面/屋顶能正常落脚；竖直墙面不硬停，沿原方向释放余势，由普通空中物理接着滑行。
     const floor = r.floor ?? safe.support(r.ex, r.ez, r.anchorY + 0.36, 0.185)
     if (!r.wall) {
+      const speed = hypot(r.ex - r.sx, r.ey - r.sy, r.ez - r.sz) / Math.max(0.01, r.duration)
       p.y = floor
       p.airborne = false
       p.vy = p.jumpCount = 0
@@ -322,11 +328,13 @@ export function createOdm({ land, life, platforms, onHint }) {
       p.fade = 0
       p.shadowY = floor
       platforms.init(p)
-      o.success = '已收束到 ' + (o.anchor?.label || '锚点')
-      o.successT = 1.7
       clearState(o)
-      o.success = '已收束到锚点'
-      o.successT = 1.7
+      p.landTime = 0
+      p.landStrength = clamp(speed / 78, 0.45, 0.95)
+      o.mode = 'land'
+      o.landT = o.landMax = 0.46
+      o.success = '已收束落地'
+      o.successT = 1.35
       return
     }
     const dx = r.ex - r.sx,
@@ -395,7 +403,13 @@ export function createOdm({ land, life, platforms, onHint }) {
       return true
     }
     if (o.mode === 'cling') drop(p)
-    if (o.mode === 'miss' || o.mode === 'ready' || o.mode === 'cling' || o.mode === 'glide') {
+    if (
+      o.mode === 'miss' ||
+      o.mode === 'ready' ||
+      o.mode === 'cling' ||
+      o.mode === 'glide' ||
+      o.mode === 'land'
+    ) {
       const hit = trace(view)
       o.aim = hit
       o.aimAge = 0.07
@@ -548,6 +562,12 @@ export function createOdm({ land, life, platforms, onHint }) {
     } else if (o.mode === 'glide') {
       o.glideT -= dt
       if (o.glideT <= 0) o.mode = 'ready'
+    } else if (o.mode === 'land') {
+      o.landT -= dt
+      if (o.landT <= 0) {
+        o.landT = 0
+        o.mode = 'ready'
+      }
     } else if (o.mode === 'cling') {
       o.timer -= dt
       if (o.timer <= 0) {
@@ -555,7 +575,7 @@ export function createOdm({ land, life, platforms, onHint }) {
         drop(p)
       }
     }
-    if (o.mode === 'ready' || o.mode === 'cling' || o.mode === 'glide') {
+    if (o.mode === 'ready' || o.mode === 'cling' || o.mode === 'glide' || o.mode === 'land') {
       o.aimAge -= dt
       if (o.aimAge <= 0) {
         o.aim = trace(view)
@@ -577,6 +597,7 @@ export function createOdm({ land, life, platforms, onHint }) {
     if (o.mode === 'reel') return '收束飞跃中…'
     if (o.mode === 'reelTarget') return o.targetKind === 'person' ? '收线 · 把同学拽回来' : '收线 · 把单车钓回来'
     if (o.mode === 'glide') return '蹬墙弹开 · 右键 再接下一索 · R 卸下'
+    if (o.mode === 'land') return '单膝落地 · 右键 再接一索 · R 卸下'
     if (o.mode === 'cling') return '贴墙 · 右键 再发射下一索 · R 卸下'
     if (o.mode === 'miss') return '没钩中 · 调整准星再按右键'
     if (o.success) return o.success + ' · 右键 再发射 · R 卸下'
@@ -604,6 +625,7 @@ export function createOdm({ land, life, platforms, onHint }) {
     if (o.mode === 'reel') return '收束飞跃'
     if (o.mode === 'reelTarget') return '收线拉回'
     if (o.mode === 'glide') return '蹬墙弹开'
+    if (o.mode === 'land') return '单膝落地'
     if (o.mode === 'cling') return '贴墙'
     return o.aim ? '准星·' + o.aim.label : '立体机动·待发'
   }
