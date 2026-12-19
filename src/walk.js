@@ -1373,7 +1373,8 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     else if (env === 'water') p.phase += dt * (2.4 + min(6, velocity * 0.45))
     else p.phase += p.gooseMoving ? (hypot(p.x - X, p.z - Z) * 1.8) : dt * 0.85
     if (!p.airborne) p.bikeTrick = false
-    fight.update(dt, X, Z)
+    // 水面/空中不做自行车撞人判定（和游泳一样省掉战斗扫描），只在陆地上让鹅撞人。
+    if (env === 'land') fight.update(dt, X, Z)
     // 翘头沿用单车的欠阻尼弹簧，但鹅的脖子和翅膀会有更大的余摆。
     const targetWheelie = !p.airborne && !p.bikeJumpMode && keys.has('Space') && forward >= 0 ? WHEELIE_ANGLE : 0
     const wSteps = max(1, Math.ceil(dt / 0.016)),

@@ -182,7 +182,8 @@ export function closeModels(part, cube, oval, pivot) {
   const axis = new Vector3(0, 1, 0),
     mid = new Vector3(),
     dir = new Vector3(),
-    rot = new Quaternion()
+    rot = new Quaternion(),
+    gs = Array.from({ length: 12 }, () => new Vector3())
   function bone(start, end, r, color, shape = tube) {
     const length = dir.subVectors(start, end).length()
     rot.setFromUnitVectors(axis, dir.normalize())
@@ -326,9 +327,9 @@ export function closeModels(part, cube, oval, pivot) {
         const ph = phase + (s > 0 ? 0 : PI),
           swing = moving ? sin(ph) : 0.08 * sin(phase * 0.6 + s),
           raise = moving ? max(0, cos(ph)) * 0.17 : 0.015,
-          hip = new Vector3(s * 0.27, base - 0.22, 0.1),
-          ankle = new Vector3(s * (0.49 + 0.025 * sin(ph)), 0.045 + raise, 0.13 + 0.25 * swing),
-          knee = new Vector3(
+          hip = gs[0].set(s * 0.27, base - 0.22, 0.1),
+          ankle = gs[1].set(s * (0.49 + 0.025 * sin(ph)), 0.045 + raise, 0.13 + 0.25 * swing),
+          knee = gs[2].set(
             s * 0.57,
             (hip.y + ankle.y) * 0.5 + 0.04,
             (hip.z + ankle.z) * 0.5 + 0.13 + 0.04 * swing,
@@ -341,11 +342,12 @@ export function closeModels(part, cube, oval, pivot) {
         part(ankle.x, ankle.y - 0.025, ankle.z + 0.07, 0.18, 0.058, 0.34, 0xff7a2f, oval, 0.18 + swing * 0.16)
       }
     } else if (water) {
-      for (const s of sides) {
+      // 只给骑乘中的鹅画划水的脚；野生/闲置的鹅保持原版的轻量造型，避免湖边多只近景鹅同时做骨节变换。
+      if (o.mount === 'swan') for (const s of sides) {
         const kick = sin(phase * 2 + (s > 0 ? 0 : PI)),
-          hip = new Vector3(s * 0.28, base - 0.15, 0.06),
-          knee = new Vector3(s * 0.5, base - 0.26, 0.11 + 0.06 * kick),
-          ankle = new Vector3(s * 0.48, 0.145 + 0.07 * kick, 0.25 + 0.13 * kick)
+          hip = gs[0].set(s * 0.28, base - 0.15, 0.06),
+          knee = gs[1].set(s * 0.5, base - 0.26, 0.11 + 0.06 * kick),
+          ankle = gs[2].set(s * 0.48, 0.145 + 0.07 * kick, 0.25 + 0.13 * kick)
         bone(hip, knee, 0.06, 0xc27c35, oval)
         pivot()
         bone(knee, ankle, 0.05, 0xd28a3e, oval)
@@ -534,20 +536,20 @@ export function closeModels(part, cube, oval, pivot) {
         wave = sin(phase * 1.7),
         free = gooseAir ? 1 : min(1, lift * 1.15)
       for (const side of sides) {
-        const shoulder = new Vector3(side * 0.247, sy, sz)
+        const shoulder = gs[0].set(side * 0.247, sy, sz)
         let elbow, hand
         if (side > 0) {
-          elbow = new Vector3(0.53, sy + 0.09 + 0.04 * wave, sz - 0.01)
-          hand = new Vector3(
+          elbow = gs[1].set(0.53, sy + 0.09 + 0.04 * wave, sz - 0.01)
+          hand = gs[2].set(
             0.88,
             sy + 0.23 + 0.13 * sin(phase * 2.3) + (gooseAir ? 0.12 * sin(phase) : 0),
             sz + 0.05,
           )
         } else {
-          const narrowElbow = new Vector3(-0.32, sy - 0.13, sz + 0.2),
-            narrowHand = new Vector3(-0.16, h + 0.18, 0.56),
-            broadElbow = new Vector3(-0.54, sy + 0.04 + (gooseAir ? 0.11 * sin(phase) : 0), sz - 0.04),
-            broadHand = new Vector3(-0.91, sy + 0.16 + 0.1 * wave, sz + 0.03)
+          const narrowElbow = gs[1].set(-0.32, sy - 0.13, sz + 0.2),
+            narrowHand = gs[2].set(-0.16, h + 0.18, 0.56),
+            broadElbow = gs[3].set(-0.54, sy + 0.04 + (gooseAir ? 0.11 * sin(phase) : 0), sz - 0.04),
+            broadHand = gs[4].set(-0.91, sy + 0.16 + 0.1 * wave, sz + 0.03)
           elbow = narrowElbow.lerp(broadElbow, free)
           hand = narrowHand.lerp(broadHand, free)
         }
@@ -559,17 +561,17 @@ export function closeModels(part, cube, oval, pivot) {
         pivot()
         part(hand.x, hand.y, hand.z, 0.11, 0.15, 0.117, skin, soft)
         // 腿：左腿搭在鹅肩一侧、右腿垂在鹅身另一边；飞起来后两腿一起向后飘。
-        const hip = new Vector3(side * 0.155, h - 0.02, 0)
+        const hip = gs[0].set(side * 0.155, h - 0.02, 0)
         let knee, ankle
         if (gooseAir) {
-          knee = new Vector3(side * 0.3, h - 0.02 + 0.04 * sin(phase + side), -0.28)
-          ankle = new Vector3(side * 0.265, h - 0.09 + 0.06 * sin(phase * 0.9 + side), -0.67)
+          knee = gs[1].set(side * 0.3, h - 0.02 + 0.04 * sin(phase + side), -0.28)
+          ankle = gs[2].set(side * 0.265, h - 0.09 + 0.06 * sin(phase * 0.9 + side), -0.67)
         } else if (side < 0) {
-          knee = new Vector3(-0.48, h - 0.06, 0.19)
-          ankle = new Vector3(-0.43, h - 0.42, 0.37 + 0.035 * sin(phase))
+          knee = gs[1].set(-0.48, h - 0.06, 0.19)
+          ankle = gs[2].set(-0.43, h - 0.42, 0.37 + 0.035 * sin(phase))
         } else {
-          knee = new Vector3(0.47, h - 0.11, 0.1)
-          ankle = new Vector3(0.4, h - 0.5, -0.06 + 0.035 * sin(phase + PI))
+          knee = gs[1].set(0.47, h - 0.11, 0.1)
+          ankle = gs[2].set(0.4, h - 0.5, -0.06 + 0.035 * sin(phase + PI))
         }
         bone(hip, knee, 0.183, jeans, thigh)
         pivot()
