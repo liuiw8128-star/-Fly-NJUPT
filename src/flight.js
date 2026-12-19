@@ -347,7 +347,7 @@ function setSound() {
   audio.resume().catch(() => {})
   sound = !sound
   $('audio').innerHTML = icon(sound ? 'sound' : 'mute')
-  $('audio').title = sound ? '关闭声音 M' : '开启声音 M'
+  $('audio').title = sound ? '关闭声音 Y' : '开启声音 Y'
   $('audio').setAttribute('aria-label', sound ? '关闭声音' : '开启声音')
   if (sound) chime([523, 659, 784])
   else wind.gain.setTargetAtTime(0, audio.currentTime, 0.08)
@@ -437,6 +437,7 @@ function open(page) {
   $('photos').hidden = page !== 'photos'
   paused = true
   clearInput()
+  if (walk.active) walk.release()
   $('dialog').hidden = false
   $('menu').hidden = page !== 'menu'
   $('map').hidden = page !== 'map'
@@ -751,6 +752,12 @@ function visit([name, x, z, a, , framing]) {
   previewTilt = 1
   toast(name + ' · 已悬停')
 }
+function mapSelect(go) {
+  return () => {
+    if (walk.active) walk.exit()
+    go()
+  }
+}
 function chart(i = 0) {
   Array.from(tabs.children).forEach((b, k) => b.setAttribute('aria-pressed', String(i === k)))
   $('hint').textContent = i
@@ -783,7 +790,9 @@ function chart(i = 0) {
   data.forEach(([name, x, z], j) => {
     let [u, v] = project(x, z),
       ok = !i && seen.has(j),
-      select = launch ? () => takeoff(data[j]) : i ? () => visit(data[j]) : () => jump(j)
+      select = mapSelect(
+        launch ? () => takeoff(data[j]) : i ? () => visit(data[j]) : () => jump(j),
+      )
     // 近邻标记错开，细线回指原坐标。
     let ox = u,
       oy = v
@@ -994,17 +1003,30 @@ addEventListener('keydown', (e) => {
   if (e.metaKey || e.altKey) return
   // 只有步行视角接收 Ctrl 移动组合，保留其他模式和浏览器快捷键。
   if (e.ctrlKey) {
-    if (walk.active && !walk.picking && walk.person?.kind !== 2) walk.key(e)
+    if (walk.active && !paused && !walk.picking && walk.person?.kind !== 2) walk.key(e)
+    return
+  }
+  if (paused) {
+    // 地图打开时 M / Tab 收起，Esc 先关面板；不要把这些按键传给步行角色。
+    if (k === 'Escape' || ((k === 'KeyM' || k === 'Tab') && !$('map').hidden)) {
+      if (k !== 'Escape') e.preventDefault()
+      if (!e.repeat) dismiss()
+    }
     return
   }
   if (walk.active) {
-    if (!e.repeat && k === 'KeyM') setSound()
+    if (!e.repeat && k === 'KeyM') {
+      e.preventDefault()
+      open('map')
+      return
+    }
+    if (!e.repeat && k === 'KeyY') setSound()
     if (!e.repeat && k === 'KeyF') setSnow(!snow)
     if (!e.repeat && k === 'KeyT') setTime()
     walk.key(e)
     return
   }
-  if (!paused && !e.repeat && k === 'KeyP') {
+  if (!e.repeat && k === 'KeyP') {
     walk.pick()
     return
   }
@@ -1012,15 +1034,14 @@ addEventListener('keydown', (e) => {
     if (hidden) {
       hidden = false
       $('hud').hidden = false
-    } else paused ? dismiss() : open('menu')
+    } else open('menu')
     return
   }
-  if (k === 'Tab' && (!paused || !$('map').hidden)) {
+  if (k === 'Tab' || k === 'KeyM') {
     e.preventDefault()
-    if (!e.repeat) paused ? dismiss() : open('map')
+    if (!e.repeat) open('map')
     return
   }
-  if (paused) return
   if (e.target.nodeName === 'BUTTON' && k === 'Enter') return
   if (k === 'Space' || k === 'Enter' || controls.includes(k)) {
     e.preventDefault()
@@ -1044,7 +1065,7 @@ addEventListener('keydown', (e) => {
     if (k === 'KeyX') stunt(0, true)
   }
   if (k === 'KeyC') setCam()
-  if (k === 'KeyM') setSound()
+  if (k === 'KeyY') setSound()
   if (k === 'KeyT') setTime()
   if (k === 'KeyH' && active && !mobile) {
     hidden = !hidden
@@ -1462,7 +1483,7 @@ function loop(now) {
     dt = clamp(raw, 0, renderer.software ? 0.18 : 0.09)
   last = now
   if (walk.active) {
-    explore(dt)
+    if (!paused) explore(dt)
     return
   }
   if (

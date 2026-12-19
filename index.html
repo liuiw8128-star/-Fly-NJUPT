@@ -13,12 +13,12 @@
   <button id="people" aria-label="学生视角" title="选择学生 P"><i data-icon="person"></i><span>学生视角</span></button>
     <button id="snow" data-icon="snow" aria-label="开启初雪" title="开启初雪 F"></button>
     <button id="time" data-icon="sun" title="切换昼暮 T" aria-label="切换昼暮"></button>
-    <button id="audio" data-icon="mute" title="开启声音 M" aria-label="开启声音"></button>
+    <button id="audio" data-icon="mute" title="开启声音 Y" aria-label="开启声音"></button>
     <button id="cam" data-icon="camera" title="切换视角 C" aria-label="切换视角"></button>
     <button id="pause" data-icon="pause" title="暂停与设置 Esc" aria-label="暂停与设置"></button>
   </div>
 
-  <button id="radar" aria-label="校园地图与传送" title="校园地图与传送 Tab"><canvas width="410" height="410" id="mini"></canvas><span class="north">N</span><span class="location"><i data-icon="pin"></i><span id="place">南门</span></span></button>
+  <button id="radar" aria-label="校园地图与传送" aria-keyshortcuts="M" title="校园地图与传送 M"><canvas width="410" height="410" id="mini"></canvas><span class="north">N</span><span class="location"><i data-icon="pin"></i><span id="place">南门</span></span></button>
   <div id="stats">
     <small id="pace">自由</small>
     <div><i data-icon="height"></i><span>高度</span><b id="height">45</b><small>m</small></div>
@@ -133,9 +133,9 @@
    <div class="tuning"><h3>飞行模式</h3><div id="modes" role="group" aria-label="飞行模式"></div>
    <p id="modeHint"></p></div>
    <details><summary>画面质量与操作说明</summary><div class="tuning visual"><h3>画面质量</h3><div id="graphics" role="group" aria-label="画面质量"></div><p id="visualTips"></p></div>
-   <div class="tips desk"><p>W / S 升降　 A / D 转向　 Shift 加速</p><p>Q / E 侧翻　 X 回旋　 N 氮气冲刺　 F 初雪</p><p>按住鼠标右键环视，按 1 / 2 / 3 切换模式。</p><p>空格悬停或前进　 C 切换视角　 H 隐藏界面</p></div>
+   <div class="tips desk"><p>W / S 升降　 A / D 转向　 Shift 加速</p><p>Q / E 侧翻　 X 回旋　 N 氮气冲刺　 F 初雪</p><p>按住鼠标右键环视，按 1 / 2 / 3 切换模式。</p><p>空格悬停或前进　 C 切换视角　 H 隐藏界面　 M 校园地图</p></div>
    <div class="tips mobile">左手摇杆控制方向，右侧拖动环视。长按双箭头加速，双击侧翻，上推摇杆时双击回旋。下推加速俯冲。低飞和穿楼可攒能量，满 50% 点闪电冲刺。</div>
-   </details><div class="switches"><button id="overview"><i data-icon="map"></i>校园地图</button><button id="reset"><i data-icon="reset"></i>回到南门</button></div>
+   </details><div class="switches"><button id="overview" title="校园地图与传送 M"><i data-icon="map"></i>校园地图</button><button id="reset"><i data-icon="reset"></i>回到南门</button></div>
    <a class="offline" href="njupt-flight.html" download="飞越南邮-离线版.html">下载离线版</a>
  </div>
  <div id="map" hidden>
