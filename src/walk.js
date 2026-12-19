@@ -511,7 +511,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
             : o.mode === 'reelTarget'
               ? '收线拉回中…'
               : o.mode === 'glide'
-                ? '余势滑行 · 右键再接一索'
+                ? '蹬墙弹开 · 右键再接一索'
               : o.mode === 'cling'
                 ? '贴墙待发…'
                 : o.mode === 'miss'
@@ -578,6 +578,8 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   // 这样 F 下车时沿用同一套 dismountBike，会把车留在脚边并恢复成步行角色。
   function attachRiderBike(p) {
     if (ridingBike || p.kind !== 2) return
+    if (!Number.isFinite(p.y)) p.y = 0
+    if (!Number.isFinite(p.shadowY)) p.shadowY = p.y
     const bike = parkedBikes.find((b) => !b.taken)
     if (!bike) return
     bike.taken = true
@@ -602,6 +604,10 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     resetMotion(p)
     if (p.kind !== 2) platforms.init(p)
     p.style = 'brisk'
+    if (p.kind === 2) {
+      p.bikeJumpMode = false
+      p.bikeTrick = false
+    }
     camera.reset()
     menu.update(p.style, '', p.kind === 2)
     $('choose').hidden = true
@@ -615,7 +621,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
           ? '摇杆骑行 · F 下车'
           : '摇杆移动 · 拖动转向'
         : p.kind === 2
-          ? 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · F 下车'
+          ? 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · 1 跳跃模式 · F 下车'
           : '空格二段跳 · G 调跳高 · V 跑步 · C 切视角 · L 锁定'
     updateButtons()
   }
@@ -810,6 +816,42 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     chainWindow = 0
     menu.close()
   }
+  function toggleBikeJumpMode() {
+    if (state !== 'walk' || person?.kind !== 2) return false
+    person.bikeJumpMode = !person.bikeJumpMode
+    const tip = $('bikeModeTip')
+    if (tip) {
+      const mode = person.bikeJumpMode ? 'jump' : 'wheelie'
+      tip.dataset.mode = mode
+      tip.textContent = person.bikeJumpMode ? '跳跃模式 · 按 1 切翘头' : '翘头模式 · 按 1 切跳跃'
+    }
+    $('walkHint').textContent = person.bikeJumpMode
+      ? 'W 前进 · A/D 转向 · Shift 加速 · 空格 跳跃 · 1 翘头模式 · F 下车'
+      : 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · 1 跳跃模式 · F 下车'
+    elapsed = 0
+    return true
+  }
+  function tryBikeJump() {
+    const p = person
+    if (
+      state !== 'walk' ||
+      !p ||
+      p.kind !== 2 ||
+      !p.bikeJumpMode ||
+      p.airborne ||
+      p.swimming ||
+      !ridingBike
+    )
+      return false
+    if (!platforms.jump(p, menu.bikeJumpHeight)) return false
+    p.bikeTrick = true
+    p.bikeJumpSerial = (p.bikeJumpSerial || 0) + 1
+    p.bikeJumpDir = p.bikeJumpSerial % 2 ? 1 : -1
+    wheelie = wheelieVel = 0
+    p.wheelie = 0
+    elapsed = 0
+    return true
+  }
   function key(e) {
     const k = e.code
     if (
@@ -860,6 +902,11 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       return
     }
     if (state !== 'walk') return
+    if (k === 'Digit1' && person.kind === 2) {
+      e.preventDefault()
+      if (!e.repeat) toggleBikeJumpMode()
+      return
+    }
     if (k === 'KeyR') {
       if (!e.repeat) toggleOdm()
       return
@@ -868,7 +915,18 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       if (!e.repeat) toggleBike()
       return
     }
-    if (k === 'Space' && (person.kind === 2 || person.swimming)) {
+    if (k === 'Space' && person.kind === 2) {
+      if (e.target.nodeName === 'BUTTON' && e.target.matches(':focus-visible') && menu.open) return
+      e.preventDefault()
+      if (!e.repeat && person.bikeJumpMode) {
+        tryBikeJump()
+        return
+      }
+      if (person.bikeJumpMode) return
+      keys.add(k)
+      return
+    }
+    if (k === 'Space' && person.swimming) {
       if (e.target.nodeName === 'BUTTON' && e.target.matches(':focus-visible') && menu.open) return
       e.preventDefault()
       keys.add(k)
@@ -913,7 +971,8 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     return land.surfaces.ceiling(X, Z, y + 0.05, 0.185) >= y + 1.9
   }
   function advance(p, dx, dz) {
-    if (p === person && p.kind !== 2) {
+    // 玩家无论是步行还是骑车都走同一套表面/重力状态机；这样骑出屋檐会进入下落，而不是悬崖边急停。
+    if (p === person) {
       platforms.advance(p, dx, dz)
       return
     }
@@ -1095,7 +1154,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     elapsed = 0
     normalHint = touchJump
       ? '摇杆移动 · 拖动转向'
-      : '空格二段跳 · G 调跳高 · V 跑步 · C 切视角 · L 锁定'
+      : '按 F 骑走滴滴青桔 · 空格二段跳 · G 调跳高 · C 切视角'
     layer.classList.remove('swimming', 'underwater')
     camera.reset()
     menu.update(p.style, '', false)
@@ -1233,6 +1292,16 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     } else if (swimming) {
       swimMove(p, dt, forward, side, shift)
     } else if (bike) {
+      if (dt > 0) {
+        // 骑出屋檐后让整组单车和骑手受重力；落地时 platformMotion 会给出落地参数。
+        platforms.vertical(p, dt)
+        if (p.waterHit) {
+          p.waterHit = false
+          dismountBike()
+          return
+        }
+        if (!p.airborne) p.bikeTrick = false
+      }
       const steps = max(1, Math.ceil((hypot(dx, dz) * dt) / 0.21)),
         X = p.x,
         Z = p.z
@@ -1240,10 +1309,11 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       const dist = hypot(p.x - X, p.z - Z)
       velocity = dist / max(0.001, dt)
       p.a = yaw
-      p.phase += dist * 1.25 * (forward < 0 ? -1 : 1)
+      if (!p.airborne) p.phase += dist * 1.25 * (forward < 0 ? -1 : 1)
       if (dt > 0) fight.update(dt, oldX, oldZ)
       // 翘头：按住空格时用欠阻尼弹簧把前轮柔和地抬到平衡点；松开后自然落回。
-      const targetWheelie = keys.has('Space') && forward >= 0 ? WHEELIE_ANGLE : 0
+      const targetWheelie =
+        !p.airborne && !p.bikeJumpMode && keys.has('Space') && forward >= 0 ? WHEELIE_ANGLE : 0
       const wSteps = max(1, Math.ceil(dt / 0.016)),
         wTick = dt / wSteps
       for (let wi = 0; wi < wSteps; wi++) {
@@ -1284,7 +1354,9 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       bike && ridingBike
         ? touchJump
           ? '摇杆骑行 · F 下车'
-          : 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · F 下车'
+          : p.bikeJumpMode
+            ? 'W 前进 · A/D 转向 · Shift 加速 · 空格 跳跃 · 1 翘头模式 · F 下车'
+            : 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · 1 跳跃模式 · F 下车'
         : nearbyBike
           ? '按 F 骑走滴滴青桔'
           : ''
@@ -1294,15 +1366,16 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
         : SWIM_LABELS[p.swimStroke || 0] + ' · WASD 游动 · V 换泳姿 · Shift 下潜 · 空格 上浮'
       : ''
     const odmHint = p.odm?.equipped ? odm.hint(p) : ''
+    const airText = bike
+      ? '单车腾空 ' + Math.max(0, p.y - (p.shadowY || 0)).toFixed(1) + ' m · 落地继续骑行'
+      : '高度 ' +
+        p.y.toFixed(1) +
+        ' m' +
+        (p.jumpCount < 2 ? (touchJump ? ' · 再点跳跃' : ' · 空格二段跳') : '')
     const heightText =
       odmHint ||
       odmNotice ||
-      (air
-        ? '高度 ' +
-          p.y.toFixed(1) +
-          ' m' +
-          (p.jumpCount < 2 ? (touchJump ? ' · 再点跳跃' : ' · 空格二段跳') : '')
-        : swimHint || bikeHint || normalHint)
+      (air ? airText : swimHint || bikeHint || normalHint)
     if ($('walkHint').textContent !== heightText) $('walkHint').textContent = heightText
     $('walkHint').hidden =
       menu.open ||
@@ -1343,7 +1416,21 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
                       : labels[style])
     const odmLabel = p.odm?.equipped ? odm.label(p) : ''
     if (odmLabel) text = (first ? '第一人称' : '第三人称') + ' · ' + odmLabel
+    else if (bike && air)
+      text =
+        (first ? '第一人称' : '第三人称') +
+        ' · ' +
+        (p.bikeTrick ? (p.bikeJumpDir > 0 ? '单车后空翻' : '单车前空翻') : '单车腾空')
     if ($('action').textContent !== text) $('action').textContent = text
+    if (bike) {
+      const tip = $('bikeModeTip')
+      if (tip) {
+        const mode = p.bikeJumpMode ? 'jump' : 'wheelie'
+        if (tip.dataset.mode !== mode) tip.dataset.mode = mode
+        const state = p.bikeJumpMode ? '跳跃模式 · 按 1 切翘头' : '翘头模式 · 按 1 切跳跃'
+        if (tip.textContent !== state) tip.textContent = state
+      }
+    }
     syncOdmHud(p)
   }
   function frame(dt, refresh, realDt = dt) {
@@ -1422,6 +1509,8 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     fight.reset()
     resetMotion(p)
     p.kind = 2
+    p.bikeJumpMode = false
+    p.bikeTrick = false
     p.y = bike.y || 0
     p.a = Math.atan2(sin(bike.a), cos(bike.a))
     yaw = p.a
@@ -1450,7 +1539,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     elapsed = 0
     normalHint = touchJump
       ? '摇杆骑行 · F 下车'
-      : 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · F 下车'
+      : 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · 1 跳跃模式 · F 下车'
     return true
   }
 
@@ -1463,6 +1552,8 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     resetMotion(p)
     p.kind = 0
     p.style = 'brisk'
+    p.bikeJumpMode = false
+    p.bikeTrick = false
     p.airborne = false
     p.low = p.quiet = p.gaitSpeed = 0
     p.slide = null

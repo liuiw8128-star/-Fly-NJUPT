@@ -2605,10 +2605,11 @@ p {
   right: calc(var(--right) + 92px);
   bottom: var(--bottom);
   width: var(--pace-width);
-  height: 44px;
+  height: 88px;
   display: grid;
   align-items: center;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: repeat(2, 1fr);
   column-gap: 8px;
   padding: 0 8px 0 15px;
   border: 1px solid #ffffffc2;
@@ -2620,13 +2621,37 @@ p {
   box-shadow: var(--shadow);
   cursor: default;
 }
+#bikeModeTip {
+  position: absolute;
+  right: 0;
+  top: -36px;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 15px;
+  color: #eaf8ff;
+  background: linear-gradient(135deg, #102a45e8, #1a4b68e8);
+  box-shadow: 0 5px 17px #08243b40;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#bikeModeTip[data-mode='jump'] {
+  color: #fff7d6;
+  background: linear-gradient(135deg, #1a3a66f0, #2865a6f0);
+  box-shadow:
+    0 5px 18px #0b3c8460,
+    inset 0 0 0 1px #fff3b847;
+}
 #bikeDock output {
   text-align: right;
   color: #095fcf;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-#onFoot #bikeDock #resetBikeSpeed {
+#onFoot #bikeDock :is(#resetBikeSpeed, #resetBikeJump) {
   min-height: 28px;
   width: 28px;
   padding: 0;
@@ -2635,11 +2660,13 @@ p {
   background: #e0edff;
   box-shadow: none;
 }
-#resetBikeSpeed svg {
+#resetBikeSpeed svg,
+#resetBikeJump svg {
   width: 16px;
   height: 16px;
 }
-#bikeSpeed {
+#bikeSpeed,
+#bikeJump {
   --pace-track: linear-gradient(to right, var(--blue) var(--filled), #c6d8ed var(--filled));
   width: 100%;
   min-width: 0;
@@ -2650,17 +2677,20 @@ p {
   appearance: none;
   background: transparent;
 }
-#bikeSpeed::-webkit-slider-runnable-track {
+#bikeSpeed::-webkit-slider-runnable-track,
+#bikeJump::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 6px;
   background: var(--pace-track);
 }
-#bikeSpeed::-moz-range-track {
+#bikeSpeed::-moz-range-track,
+#bikeJump::-moz-range-track {
   height: 6px;
   border-radius: 6px;
   background: var(--pace-track);
 }
-#bikeSpeed::-webkit-slider-thumb {
+#bikeSpeed::-webkit-slider-thumb,
+#bikeJump::-webkit-slider-thumb {
   appearance: none;
   margin-top: -6px;
   width: 18px;
@@ -2670,7 +2700,8 @@ p {
   border-radius: 50%;
   box-shadow: 0 1px 5px #09326666;
 }
-#bikeSpeed::-moz-range-thumb {
+#bikeSpeed::-moz-range-thumb,
+#bikeJump::-moz-range-thumb {
   width: 12px;
   height: 12px;
   background: var(--blue);
@@ -2678,7 +2709,8 @@ p {
   border-radius: 50%;
   box-shadow: 0 1px 5px #09326666;
 }
-#bikeSpeed:focus-visible {
+#bikeSpeed:focus-visible,
+#bikeJump:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
   border-radius: 8px;
@@ -2699,20 +2731,20 @@ p {
     bottom: var(--bottom);
     right: var(--right);
     width: clamp(140px, calc(46vw - var(--right)), 210px);
-    height: 45px;
+    height: 78px;
     padding: 0 9px 0 11px;
     font-size: 12px;
     column-gap: 3px;
     border-radius: 17px;
   }
-  #onFoot #bikeDock #resetBikeSpeed {
+  #onFoot #bikeDock :is(#resetBikeSpeed, #resetBikeJump) {
     width: 24px;
     min-height: 24px;
   }
 }
 @media (max-width: 675px) and (min-height: 551px) {
   #walkUI:has(#bikeDock:not([hidden])) #walkHint {
-    bottom: calc(var(--bottom) + 58px);
+    bottom: calc(var(--bottom) + 96px);
     left: var(--left);
     transform: none;
     width: min(37vw, 176px);
@@ -2785,6 +2817,33 @@ p {
   color: #123c62;
   font-size: 15px;
   letter-spacing: 0.02em;
+}
+#mapKeys .odmHow {
+  margin: 0 0 5px;
+  padding: 6px 9px;
+  border: 1px solid #c9e3f5;
+  border-radius: 10px;
+  color: #315a7c;
+  background: #e8f5ffa6;
+  font-size: 11px;
+  line-height: 1.5;
+}
+#mapKeys .odmHow b {
+  display: block;
+  margin-bottom: 2px;
+  color: #195d9f;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+#mapKeys .odmHow p {
+  margin: 0;
+}
+#mapKeys .odmHow kbd {
+  height: 17px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 15px;
+  vertical-align: 1px;
 }
 #mapKeys .keysHead > span {
   color: #718da5;

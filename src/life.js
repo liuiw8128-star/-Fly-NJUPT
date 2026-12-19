@@ -41,7 +41,12 @@ export function campusLife(scene, land, software) {
     s = 0
   let wheelieOn = false,
     wheelieCos = 1,
-    wheelieSin = 0
+    wheelieSin = 0,
+    trickOn = false,
+    trickCos = 1,
+    trickSin = 0,
+    trickRollCos = 1,
+    trickRollSin = 0
   function origin(X, Z, a = 0) {
     x = X
     z = Z
@@ -88,11 +93,12 @@ export function campusLife(scene, land, software) {
       return
     }
     for (let j = 0; j < p.length; j += 3) {
-      const U = u + p[j] * w
+      let U = u + p[j] * w
       let V = v + p[j + 2] * d * ct + p[j + 1] * h * st
       let Y = y + p[j + 1] * h * ct - p[j + 2] * d * st
       let ny = ct * n[j + 1] - st * n[j + 2],
-        nz = st * n[j + 1] + ct * n[j + 2]
+        nz = st * n[j + 1] + ct * n[j + 2],
+        nx = n[j]
       if (wheelieOn) {
         // 绕后轮接地点 (y=0, v=-0.585) 把整辆车和骑手一起翘起。
         const dy = Y,
@@ -103,10 +109,29 @@ export function campusLife(scene, land, software) {
         nz = -ny * wheelieSin + nz * wheelieCos
         ny = turned
       }
+      if (trickOn) {
+        // 空中整组骑手与单车一起做腾空后空翻，同时压一点 tabletop 侧倾。
+        const dy0 = Y - 0.93
+        const u0 = U,
+          nx0 = nx
+        U = u0 * trickRollCos - dy0 * trickRollSin
+        Y = 0.93 + u0 * trickRollSin + dy0 * trickRollCos
+        nx = nx0 * trickRollCos - ny * trickRollSin
+        ny = nx0 * trickRollSin + ny * trickRollCos
+        const dy1 = Y - 0.93,
+          dv = V,
+          x1 = nx
+        Y = 0.93 + dy1 * trickCos + dv * trickSin
+        V = -dy1 * trickSin + dv * trickCos
+        nx = x1
+        const turned = ny * trickCos + nz * trickSin
+        nz = -ny * trickSin + nz * trickCos
+        ny = turned
+      }
       xyz[ptr] = x + U * c + V * s
       xyz[ptr + 1] = Y
       xyz[ptr + 2] = z - U * s + V * c
-      const k = 0.76 + 0.21 * ny - 0.145 * (c * n[j] + s * nz) + 0.101 * (c * nz - s * n[j])
+      const k = 0.76 + 0.21 * ny - 0.145 * (c * nx + s * nz) + 0.101 * (c * nz - s * nx)
       rgb[ptr++] = color.r * k
       rgb[ptr++] = color.g * k
       rgb[ptr++] = color.b * k
@@ -118,6 +143,15 @@ export function campusLife(scene, land, software) {
     if (angle) {
       wheelieCos = cos(angle)
       wheelieSin = sin(angle)
+    }
+  }
+  part.trickCycle = (spin = 0, roll = 0) => {
+    trickOn = Math.abs(spin) > 0.0001 || Math.abs(roll) > 0.0001
+    if (trickOn) {
+      trickCos = cos(spin)
+      trickSin = sin(spin)
+      trickRollCos = cos(roll)
+      trickRollSin = sin(roll)
     }
   }
   const ring = new T.TorusGeometry(0.355, 0.044, 3, 12).rotateY(PI / 2).toNonIndexed()
@@ -306,7 +340,36 @@ export function campusLife(scene, land, software) {
         else animateRig(rig, p, pose, time)
       }
       rig.aboveGround = p.airborne ? Math.max(0, p.y - p.shadowY) : 0
-      close(i, phase, kind, shirt, pose, dist < 10, cycle ? null : rig, eye ? p : null, eye?.y, bikePaint, wheelie)
+      let trickSpin = 0,
+        trickTilt = 0,
+        cycleLift = 0
+      if (cycle && p.airborne) {
+        cycleLift = Math.max(0, (p.y || 0) - (p.shadowY || 0))
+        if (p.bikeTrick) {
+          const total = Math.max(0.25, p.airDuration || 1),
+            tuck = Math.max(0, Math.min(1, p.airTime / total)),
+            spinT = Math.max(0, Math.min(1, (tuck - 0.035) / 0.79)),
+            direction = p.bikeJumpDir || 1
+          trickSpin = spinT * spinT * (3 - 2 * spinT) * PI * 2 * direction
+          trickTilt = Math.sin(PI * tuck) * 0.38 * direction
+        }
+      }
+      close(
+        i,
+        phase,
+        kind,
+        shirt,
+        pose,
+        dist < 10,
+        cycle ? null : rig,
+        eye ? p : null,
+        eye?.y,
+        bikePaint,
+        wheelie,
+        trickSpin,
+        trickTilt,
+        cycleLift,
+      )
       if (!eye && !cycle && p.odm?.equipped) drawOdmGear(p, time)
       if (cycle) part.leanCycle(0)
       pivot()

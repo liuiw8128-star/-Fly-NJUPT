@@ -199,7 +199,22 @@ export function closeModels(part, cube, oval, pivot) {
     sole,
     graphite,
   })
-  function drawHuman(i, phase, kind, shirt, pose, detail, rig, viewer, eyeY, paint = 0, wheelie = 0) {
+  function drawHuman(
+    i,
+    phase,
+    kind,
+    shirt,
+    pose,
+    detail,
+    rig,
+    viewer,
+    eyeY,
+    paint = 0,
+    wheelie = 0,
+    trickSpin = 0,
+    trickTilt = 0,
+    cycleLift = 0,
+  ) {
     const cycle = kind === 2,
       sport = kind === 1 || kind === 3,
       lift = cycle ? min(1, max(0, wheelie / 0.52)) : 0
@@ -218,7 +233,7 @@ export function closeModels(part, cube, oval, pivot) {
       neck = cycle ? 0.135 - 0.17 * lift : 0
     const hy = cycle ? h + 0.67 : 0,
       hz = cycle ? neck + 0.04 : 0
-    const altitude = rig?.aboveGround || 0
+    const altitude = rig?.aboveGround || cycleLift || 0
     const flight = min(1, (rig?.airHeight || 0) + altitude)
     const prone = (rig?.prone || 0) * (1 - min(1, flight * 3))
     const alarm = rig?.alarm || 0
@@ -235,6 +250,7 @@ export function closeModels(part, cube, oval, pivot) {
         shadow,
       )
     if (cycle) part.leanCycle?.(wheelie)
+    if (cycle) part.trickCycle?.(trickSpin, trickTilt)
     if (cycle) bicycle(phase, detail, paint)
     else pivot(rig.root, rig.pelvis)
     part(0, h, cycle ? -0.155 - 0.085 * lift : 0, 0.364, 0.246, 0.283, jeans, soft)
@@ -381,7 +397,10 @@ export function closeModels(part, cube, oval, pivot) {
       )
       part(xx, ankle - 0.04, step - 0.056, 0.098, 0.042, 0.049, shirt)
     }
-    if (cycle) part.leanCycle?.(0)
+    if (cycle) {
+      part.trickCycle?.(0, 0)
+      part.leanCycle?.(0)
+    }
   }
   drawHuman.bicycle = bicycle
   return drawHuman

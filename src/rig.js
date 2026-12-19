@@ -983,16 +983,36 @@ export function animateOdm(rig, p, pose, time) {
   if (mode === 'reel' || mode === 'glide') {
     rig.swimming = false
     rig.odmFlying = true
-    rig.odmPose = 'fly'
+    rig.odmPose = mode === 'glide' ? 'land' : 'fly'
     rig.flow = null
     rig.drive = rig.fist = rig.prone = rig.airHeight = rig.alarm = rig.aboveGround = 0
     const t = o.clock || time || 0,
       elev = Math.max(-1.15, Math.min(1.15, o.elev || 0))
-    // 头朝锚点方向飞，身体略微弓起；左右小幅滚转让每一次摆荡不呆板。
-    const pitch = Math.max(0.5, Math.min(2.14, PI / 2 - elev * 0.73)),
-      hipPitch = pitch - 0.11 + 0.05 * sin(t * 8.6),
-      roll = (0.13 + 0.075 * sin(t * 2.05)) * sin(t * 8.35)
-    root.set(0, 0.87 + 0.025 * sin(t * 11.3), 0.045)
+    const ease01 = (x) => {
+      x = Math.max(0, Math.min(1, x))
+      return x * x * (3 - 2 * x)
+    }
+    // 收束后段先翻身让脚朝墙；蹬墙后 gliding 再从屈膝缓冲展开回飞行姿态。
+    const flip = mode === 'reel' && o.reel?.wall ? ease01((o.reel.t - 0.5) / 0.45) : 0,
+      glideProgress =
+        mode === 'glide' ? Math.max(0, Math.min(1, 1 - (o.glideT || 0) / 0.24)) : 0,
+      recover = mode === 'glide' ? ease01(glideProgress) : 0,
+      land = mode === 'glide' ? 1 - recover : flip
+    const basePitch = Math.max(0.5, Math.min(2.14, PI / 2 - elev * 0.73)),
+      flightHip = basePitch - 0.11 + 0.05 * sin(t * 8.6),
+      flightRoll = (0.13 + 0.075 * sin(t * 2.05)) * sin(t * 8.35)
+    let pitch, hipPitch, roll
+    if (mode === 'glide') {
+      pitch = -1.02 + (0.24 + 1.02) * recover
+      hipPitch = -0.84 + (0.1 + 0.84) * recover
+      roll = (0.08 + 0.03 * sin(t * 8)) * sin(t * 10) * (1 - recover)
+    } else {
+      pitch = basePitch + (-1.02 - basePitch) * land
+      hipPitch = flightHip * (1 - land) - 0.84 * land
+      roll = flightRoll * (1 - land)
+    }
+    roll += 0.14 * land
+    root.set(0, 0.87 + 0.025 * sin(t * 11.3) * (1 - land) - 0.09 * land, 0.045)
     pelvis.setFromAxisAngle(right, hipPitch)
     chest.setFromAxisAngle(right, pitch)
     q.setFromAxisAngle(zAxis, roll)
@@ -1004,6 +1024,10 @@ export function animateOdm(rig, p, pose, time) {
     face.multiply(q)
     head.set(0, 0.558, 0).applyQuaternion(chest).add(root)
     head.add(tmp.set(0, 0.186, 0.04).applyQuaternion(face))
+    const landingElbow = new Vector3(),
+      landingHand = new Vector3(),
+      landingKnee = new Vector3(),
+      landingAnkle = new Vector3()
     for (const l of limbs) {
       const s = l.side,
         aw = sin(t * 11.2 + (s > 0 ? 0 : 1.7))
@@ -1021,6 +1045,24 @@ export function animateOdm(rig, p, pose, time) {
       l.knee.copy(l.hip).add(d1.normalize().applyQuaternion(pelvis).multiplyScalar(0.412))
       d2.set(s * 0.045, -0.97, -0.27 * tuck + 0.13 * sin(a + 0.55))
       l.ankle.copy(l.knee).add(d2.normalize().applyQuaternion(pelvis).multiplyScalar(0.412))
+      if (land > 0.001) {
+        // 单脚踏墙、一膝高提，另一腿拖后；一手向前压墙、一手带刀后摆，像跑酷的蹬墙转体。
+        // 这些目标位置在根坐标里直接给出，和飞行姿态做插值，避免在墙前突然换姿势。
+        if (s > 0) d1.set(0.8 + 0.05 * sin(t * 9), 0.12 + 0.05 * aw, 0.52)
+        else d1.set(-0.34 - 0.04 * sin(t * 8), 0.42 + 0.04 * aw, 0.82)
+        landingElbow.copy(l.shoulder).add(d1.normalize().multiplyScalar(0.282))
+        if (s > 0) d2.set(0.56 + 0.05 * sin(t * 8), -0.35 + 0.04 * aw, 0.74)
+        else d2.set(0.06, 0.55 + 0.05 * aw, 0.8)
+        landingHand.copy(landingElbow).add(d2.normalize().multiplyScalar(0.257))
+        d1.set(s > 0 ? 0.22 : -0.25, s > 0 ? 0.42 : -0.12, s > 0 ? 0.86 : 0.96)
+        landingKnee.copy(l.hip).add(d1.normalize().multiplyScalar(0.412))
+        d2.set(s > 0 ? -0.1 : 0.08, s > 0 ? -0.68 : -0.78, s > 0 ? 0.7 : 0.62)
+        landingAnkle.copy(landingKnee).add(d2.normalize().multiplyScalar(0.412))
+        l.elbow.lerp(landingElbow, land)
+        l.hand.lerp(landingHand, land)
+        l.knee.lerp(landingKnee, land)
+        l.ankle.lerp(landingAnkle, land)
+      }
       l.shoe.copy(pelvis).multiply(foot)
       l.bottom = l.ankle.y - 0.1
     }

@@ -47,6 +47,8 @@ export function actionMenu(onSelect) {
   const bikeDock = document.getElementById('bikeDock')
   const bikeSpeed = document.getElementById('bikeSpeed')
   const bikeReadout = document.getElementById('bikeSpeedReadout')
+  const bikeJump = document.getElementById('bikeJump')
+  const bikeJumpReadout = document.getElementById('bikeJumpReadout')
   const heightSlider = document.getElementById('heightSlider')
   const heightReadout = document.getElementById('heightReadout')
   const jump = document.getElementById('jumpHeight')
@@ -96,6 +98,10 @@ export function actionMenu(onSelect) {
   tune('njupt-bike-speed', [bikeSpeed], ['resetBikeSpeed'], (value) => {
     bikeReadout.textContent = value + ' m/s'
     bikeSpeed.setAttribute('aria-valuetext', value + ' 米每秒')
+  })
+  tune('njupt-bike-jump-height', [bikeJump], ['resetBikeJump'], (value) => {
+    bikeJumpReadout.textContent = value + ' m'
+    bikeJump.setAttribute('aria-valuetext', '单车跳高 ' + value + ' 米')
   })
   tune('njupt-jump-height', [jump, heightSlider], ['resetJumpHeight', 'resetHeight'], (value) => {
     heightReadout.textContent = jumpReadout.textContent = value + ' m'
@@ -173,6 +179,9 @@ export function actionMenu(onSelect) {
     },
     get bikeSpeed() {
       return bikeSpeed.valueAsNumber
+    },
+    get bikeJumpHeight() {
+      return bikeJump.valueAsNumber
     },
     get jumpHeight() {
       return jump.valueAsNumber

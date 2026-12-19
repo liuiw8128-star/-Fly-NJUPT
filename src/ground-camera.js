@@ -32,6 +32,10 @@ export function groundCamera(cam, land, reduced) {
       odmFly =
         !!p.odm?.equipped &&
         (p.odm.mode === 'reel' || p.odm.mode === 'glide' || (p.airborne && p.odm.mode === 'ready'))
+    const stuntArc =
+      bike && p.bikeTrick && p.airborne && p.airDuration > 0
+        ? sin(PI * clamp(p.airTime / p.airDuration, 0, 1))
+        : 0
     const jump = p.act === 'jump'
     const showAction = !first && !bike && p.act && !jump
     if (first !== lastFirst) {
@@ -68,7 +72,10 @@ export function groundCamera(cam, land, reduced) {
           (0.009 + 0.005 * p.run) *
           cos(2 * p.phase - 0.52 - 1.22 * p.run)
     let tilt = pitch
-    const fov = (cam.aspect < 1 ? 82 : first || bike || swim ? 70 : 62) + (odmFly ? (cam.aspect < 1 ? 5 : 8) : 0)
+    const fov =
+      (cam.aspect < 1 ? 82 : first || bike || swim ? 70 : 62) +
+      (odmFly ? (cam.aspect < 1 ? 5 : 8) : 0) +
+      stuntArc * (cam.aspect < 1 ? 4 : 6)
     cam.fov = fov - framing * (cam.aspect < 1 ? 10 : 7)
     if (first) {
       cam.position.set(
@@ -83,7 +90,7 @@ export function groundCamera(cam, land, reduced) {
       const rightX = -cos(yaw),
         rightZ = sin(yaw)
       // 镜头沿角色中轴后退，水平旋转时角色始终在屏幕中央。
-      const distance = swim ? 3.9 : bike ? 5.3 : odmFly ? 5.05 : 4.26 - framing * 0.66
+      const distance = swim ? 3.9 : bike ? 5.3 + stuntArc * 1.05 : odmFly ? 5.05 : 4.26 - framing * 0.66
       // 仰视时相机不钻入地面，人物仍保留在构图内。
       const vertical = min(tilt, Math.asin(clamp((height - 0.32) / distance, 0, 1)))
       const dx = -sin(yaw) * cos(vertical) * distance
@@ -97,7 +104,11 @@ export function groundCamera(cam, land, reduced) {
       cam.position.set(p.x + dx * ratio, level + height + dy * ratio, p.z + dz * ratio)
     }
     reset = false
-    const cameraRoll = odmFly && !reduced ? 0.03 * Math.sin((p.odm.clock || 0) * 8.35) : 0
+    const cameraRoll = !reduced
+      ? odmFly
+        ? 0.03 * Math.sin((p.odm.clock || 0) * 8.35)
+        : stuntArc * 0.028 * Math.sin(PI * 2 * (p.airTime / Math.max(0.001, p.airDuration)))
+      : 0
     cam.rotation.set(tilt, yaw - PI, cameraRoll, 'YXZ')
     if (first && !bike) {
       p.eyeView ??= {}

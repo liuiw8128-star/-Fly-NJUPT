@@ -218,11 +218,13 @@ export function createOdm({ land, life, platforms, onHint }) {
       o.successT = 1.5
       return
     }
-    // 停在命中点外侧，避免把人物塞进墙里；终点仍是“被拉到这里”。
-    const back = min(STANDOFF, dist * 0.38)
+    // 停在命中点外侧，避免把人物塞进墙里；墙面多留一点空间给脚和头翻身。
+    const back = min(a.label === '墙面' ? 0.82 : STANDOFF, dist * 0.38)
     const ex = a.x - (a.approachX ?? (dx / dist)) * back,
       ey = a.y - (a.approachY ?? (dy / dist)) * back,
       ez = a.z - (a.approachZ ?? (dz / dist)) * back
+    const floor = safe.support(ex, ez, a.y + 0.36, 0.185),
+      wall = !(floor >= a.y - 0.55 && floor <= a.y + 0.42)
     o.reel = {
       sx,
       sy,
@@ -235,6 +237,8 @@ export function createOdm({ land, life, platforms, onHint }) {
       anchorY: a.y,
       ax: a.x,
       az: a.z,
+      floor,
+      wall,
     }
     o.mode = 'reel'
     o.timer = 0
@@ -307,8 +311,8 @@ export function createOdm({ land, life, platforms, onHint }) {
     p.z = r.ez
     p.y = r.ey
     // 顶点朝上的地面/屋顶能正常落脚；竖直墙面不硬停，沿原方向释放余势，由普通空中物理接着滑行。
-    const floor = safe.support(r.ex, r.ez, r.anchorY + 0.36, 0.185)
-    if (floor >= r.anchorY - 0.55 && floor <= r.anchorY + 0.42) {
+    const floor = r.floor ?? safe.support(r.ex, r.ez, r.anchorY + 0.36, 0.185)
+    if (!r.wall) {
       p.y = floor
       p.airborne = false
       p.vy = p.jumpCount = 0
@@ -329,16 +333,21 @@ export function createOdm({ land, life, platforms, onHint }) {
       dy = r.ey - r.sy,
       dz = r.ez - r.sz,
       length = hypot(dx, dy, dz) || 1,
-      carry = clamp((length / r.duration) * 0.22, 4, 13)
+      kick = clamp((length / r.duration) * 0.18, 3.6, 8),
+      approachX = o.anchor?.approachX || 0,
+      approachY = o.anchor?.approachY || 0,
+      approachZ = o.anchor?.approachZ || 0,
+      hlen = hypot(approachX, approachZ) || 1
+    // 脚先搭上墙，再把身体向外上方弹开；不必继续往墙里撞。
     drop(p)
-    p.vy = (dy / length) * carry
-    o.fling = { x: (dx / length) * carry, y: p.vy, z: (dz / length) * carry }
+    p.vy = Math.max(-6, (-approachY / Math.max(0.35, hlen)) * kick + (approachY < 0.25 ? 4.4 : 0))
+    o.fling = { x: (-approachX / hlen) * kick, y: p.vy, z: (-approachZ / hlen) * kick }
     o.mode = 'glide'
     o.glideT = 0.24
     o.anchor = null
     o.shot = null
     o.reel = null
-    o.success = '已抵达墙面'
+    o.success = '已蹬墙弹开'
     o.successT = 1.2
   }
 
@@ -567,7 +576,7 @@ export function createOdm({ land, life, platforms, onHint }) {
     }
     if (o.mode === 'reel') return '收束飞跃中…'
     if (o.mode === 'reelTarget') return o.targetKind === 'person' ? '收线 · 把同学拽回来' : '收线 · 把单车钓回来'
-    if (o.mode === 'glide') return '余势滑行 · 右键 再接下一索 · R 卸下'
+    if (o.mode === 'glide') return '蹬墙弹开 · 右键 再接下一索 · R 卸下'
     if (o.mode === 'cling') return '贴墙 · 右键 再发射下一索 · R 卸下'
     if (o.mode === 'miss') return '没钩中 · 调整准星再按右键'
     if (o.success) return o.success + ' · 右键 再发射 · R 卸下'
@@ -594,7 +603,7 @@ export function createOdm({ land, life, platforms, onHint }) {
     }
     if (o.mode === 'reel') return '收束飞跃'
     if (o.mode === 'reelTarget') return '收线拉回'
-    if (o.mode === 'glide') return '余势滑行'
+    if (o.mode === 'glide') return '蹬墙弹开'
     if (o.mode === 'cling') return '贴墙'
     return o.aim ? '准星·' + o.aim.label : '立体机动·待发'
   }

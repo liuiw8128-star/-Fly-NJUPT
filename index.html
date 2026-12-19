@@ -77,11 +77,18 @@
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3v5h5M3 8a7 7 0 1 1 1.1 7"/></svg>
    </button>
   </div>
-  <div id="bikeDock" role="group" aria-label="骑行速度调节" hidden>
+  <div id="bikeDock" role="group" aria-label="骑行模式、车速和单车跳跃高度调节" hidden>
+   <span id="bikeModeTip" data-mode="wheelie" aria-live="polite">翘头模式 · 按 1 切跳跃</span>
    <label for="bikeSpeed">车速</label>
    <input id="bikeSpeed" type="range" min="3" max="1000" step="0.1" value="5.6" aria-label="调节骑行速度">
    <output id="bikeSpeedReadout" for="bikeSpeed">5.6 m/s</output>
    <button id="resetBikeSpeed" type="button" title="恢复默认车速 5.6 m/s" aria-label="恢复默认车速 5.6 米每秒">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3v5h5M3 8a7 7 0 1 1 1.1 7"/></svg>
+   </button>
+   <label for="bikeJump">跳高</label>
+   <input id="bikeJump" type="range" min="0.5" max="60" step="0.5" value="3" aria-label="调节单车跳跃高度，独立于步行跳高">
+   <output id="bikeJumpReadout" for="bikeJump">3.0 m</output>
+   <button id="resetBikeJump" type="button" title="恢复默认单车跳高 3.0 m" aria-label="恢复默认单车跳高 3 米">
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3v5h5M3 8a7 7 0 1 1 1.1 7"/></svg>
    </button>
   </div>
@@ -156,6 +163,11 @@
  <div class="mapbody"><canvas id="chart" width="560" height="870"></canvas><div id="destinations"></div></div>
  <aside id="mapKeys" aria-label="按键功能速查">
   <div class="keysHead"><b>按键速查</b><span>按 <kbd>M</kbd> 或 <kbd>Esc</kbd> 收起</span></div>
+  <div class="odmHow">
+   <b>立体机动装置 · 用法</b>
+   <p><kbd>R</kbd> 装备 → 准星瞄准 → <kbd>右键</kbd> 发双索 → 再按 <kbd>右键</kbd> 收束飞过去 / 拉人拉车。</p>
+   <p>准星变金色＝可钩目标；钩空会自动收索。</p>
+  </div>
   <div class="keysCols">
    <div class="keysCol">
     <section class="keyGroup fly">
@@ -175,17 +187,6 @@
       <li><span class="kk"><kbd>Esc</kbd></span><span>暂停 / 设置</span></li>
      </ul>
     </section>
-    <section class="keyGroup bike">
-     <h4>骑行</h4>
-     <ul>
-      <li><span class="kk"><kbd>F</kbd></span><span>靠近单车：上车 / 下车</span></li>
-      <li><span class="kk"><kbd>W</kbd><kbd>S</kbd></span><span>前进 / 后退</span></li>
-      <li><span class="kk"><kbd>A</kbd><kbd>D</kbd></span><span>左右转向</span></li>
-      <li><span class="kk"><kbd>Shift</kbd></span><span>加速（最高 1000）</span></li>
-      <li><span class="kk"><kbd>空格</kbd></span><span>按住翘头</span></li>
-      <li><span class="kk"><kbd>C</kbd></span><span>切换镜头</span></li>
-     </ul>
-    </section>
     <section class="keyGroup odm">
      <h4>立体机动</h4>
      <ul>
@@ -195,8 +196,30 @@
       <li><span class="kk"><kbd>C</kbd></span><span>切换第一 / 第三人称</span></li>
      </ul>
     </section>
+    <section class="keyGroup swim">
+     <h4>游泳</h4>
+     <ul>
+      <li><span class="kk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>游动</span></li>
+      <li><span class="kk"><kbd>V</kbd></span><span>切换狗刨 / 自由泳 / 蝶泳</span></li>
+      <li><span class="kk"><kbd>Shift</kbd></span><span>按住下潜 → 潜水</span></li>
+      <li><span class="kk"><kbd>空格</kbd></span><span>按住上浮 → 回泳姿</span></li>
+      <li><span class="kk"><kbd>C</kbd></span><span>切换镜头</span></li>
+     </ul>
+    </section>
    </div>
    <div class="keysCol">
+    <section class="keyGroup bike">
+     <h4>骑行</h4>
+     <ul>
+      <li><span class="kk"><kbd>F</kbd></span><span>靠近单车：上车 / 下车</span></li>
+      <li><span class="kk"><kbd>W</kbd><kbd>S</kbd></span><span>前进 / 后退</span></li>
+      <li><span class="kk"><kbd>A</kbd><kbd>D</kbd></span><span>左右转向</span></li>
+      <li><span class="kk"><kbd>Shift</kbd></span><span>加速（最高 1000）</span></li>
+      <li><span class="kk"><kbd>1</kbd></span><span>翘头模式 ⇄ 跳跃模式</span></li>
+      <li><span class="kk"><kbd>空格</kbd></span><span>翘头模式：按住翘头 / 跳跃模式：连车起跳</span></li>
+      <li><span class="kk"><kbd>C</kbd></span><span>切换镜头</span></li>
+     </ul>
+    </section>
     <section class="keyGroup walk">
      <h4>步行</h4>
      <ul>
@@ -214,16 +237,6 @@
       <li><span class="kk"><kbd>F</kbd></span><span>靠近路边青桔：骑走</span></li>
       <li><span class="kk"><kbd>C</kbd></span><span>切换第一 / 第三人称</span></li>
       <li><span class="kk"><kbd>L</kbd></span><span>锁定 / 解锁鼠标指针</span></li>
-     </ul>
-    </section>
-    <section class="keyGroup swim">
-     <h4>游泳</h4>
-     <ul>
-      <li><span class="kk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>游动</span></li>
-      <li><span class="kk"><kbd>V</kbd></span><span>切换狗刨 / 自由泳 / 蝶泳</span></li>
-      <li><span class="kk"><kbd>Shift</kbd></span><span>按住下潜 → 潜水</span></li>
-      <li><span class="kk"><kbd>空格</kbd></span><span>按住上浮 → 回泳姿</span></li>
-      <li><span class="kk"><kbd>C</kbd></span><span>切换镜头</span></li>
      </ul>
     </section>
    </div>
