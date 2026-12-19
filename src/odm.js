@@ -4,7 +4,7 @@ import { parkedBikes } from './bikes.js'
 const { abs, atan2, cos, hypot, max, min, sin, sqrt } = Math
 const $ = (id) => document.getElementById(id)
 const clamp = (v, lo, hi) => max(lo, min(hi, v))
-const RANGE = 96,
+const RANGE = 300,
   STANDOFF = 0.62,
   AIM_STEP = 0.2
 
@@ -131,6 +131,8 @@ export function createOdm({ land, life, platforms, onHint }) {
     o.aimAge = 0
     o.elev = 0
     o.timer = 0
+    o.glideT = 0
+    o.fling = null
   }
 
   function releaseHeld(o, restorePosition) {
@@ -161,7 +163,7 @@ export function createOdm({ land, life, platforms, onHint }) {
   function cancel(p, { dropIt = false, restore = true } = {}) {
     const o = p?.odm
     if (!o?.equipped) return
-    const flying = o.mode === 'reel' || o.mode === 'cling' || o.mode === 'reelTarget'
+    const flying = o.mode === 'reel' || o.mode === 'glide' || o.mode === 'cling' || o.mode === 'reelTarget'
     releaseHeld(o, restore)
     clearState(o)
     o.success = null
@@ -192,6 +194,8 @@ export function createOdm({ land, life, platforms, onHint }) {
       targetHome: null,
       shot: null,
       reel: null,
+      fling: null,
+      glideT: 0,
       vent: 0,
       success: null,
       successT: 0,
@@ -302,7 +306,7 @@ export function createOdm({ land, life, platforms, onHint }) {
     p.x = r.ex
     p.z = r.ez
     p.y = r.ey
-    // 顶点朝上的地面/屋顶能正常落脚；竖直墙面则短暂贴住再落下。
+    // 顶点朝上的地面/屋顶能正常落脚；竖直墙面不硬停，沿原方向释放余势，由普通空中物理接着滑行。
     const floor = safe.support(r.ex, r.ez, r.anchorY + 0.36, 0.185)
     if (floor >= r.anchorY - 0.55 && floor <= r.anchorY + 0.42) {
       p.y = floor
@@ -321,13 +325,16 @@ export function createOdm({ land, life, platforms, onHint }) {
       o.successT = 1.7
       return
     }
-    p.airborne = false
-    p.vy = p.jumpCount = p.actTime = 0
-    p.act = ''
-    p.fade = 0
-    p.shadowY = safe.support(p.x, p.z, p.y + 0.31, 0.185)
-    o.mode = 'cling'
-    o.timer = 0.5
+    const dx = r.ex - r.sx,
+      dy = r.ey - r.sy,
+      dz = r.ez - r.sz,
+      length = hypot(dx, dy, dz) || 1,
+      carry = clamp((length / r.duration) * 0.22, 4, 13)
+    drop(p)
+    p.vy = (dy / length) * carry
+    o.fling = { x: (dx / length) * carry, y: p.vy, z: (dz / length) * carry }
+    o.mode = 'glide'
+    o.glideT = 0.24
     o.anchor = null
     o.shot = null
     o.reel = null
@@ -379,11 +386,12 @@ export function createOdm({ land, life, platforms, onHint }) {
       return true
     }
     if (o.mode === 'cling') drop(p)
-    if (o.mode === 'miss' || o.mode === 'ready' || o.mode === 'cling') {
+    if (o.mode === 'miss' || o.mode === 'ready' || o.mode === 'cling' || o.mode === 'glide') {
       const hit = trace(view)
       o.aim = hit
       o.aimAge = 0.07
       o.mode = 'shoot'
+      o.glideT = 0
       o.success = null
       o.successT = 0
       o.vent = 1
@@ -528,6 +536,9 @@ export function createOdm({ land, life, platforms, onHint }) {
       anchorFollow(o)
       o.vent = max(o.vent, 0.45)
       if (r.t >= 1) finishReelTarget(p, o)
+    } else if (o.mode === 'glide') {
+      o.glideT -= dt
+      if (o.glideT <= 0) o.mode = 'ready'
     } else if (o.mode === 'cling') {
       o.timer -= dt
       if (o.timer <= 0) {
@@ -535,7 +546,7 @@ export function createOdm({ land, life, platforms, onHint }) {
         drop(p)
       }
     }
-    if (o.mode === 'ready' || o.mode === 'cling') {
+    if (o.mode === 'ready' || o.mode === 'cling' || o.mode === 'glide') {
       o.aimAge -= dt
       if (o.aimAge <= 0) {
         o.aim = trace(view)
@@ -556,6 +567,7 @@ export function createOdm({ land, life, platforms, onHint }) {
     }
     if (o.mode === 'reel') return '收束飞跃中…'
     if (o.mode === 'reelTarget') return o.targetKind === 'person' ? '收线 · 把同学拽回来' : '收线 · 把单车钓回来'
+    if (o.mode === 'glide') return '余势滑行 · 右键 再接下一索 · R 卸下'
     if (o.mode === 'cling') return '贴墙 · 右键 再发射下一索 · R 卸下'
     if (o.mode === 'miss') return '没钩中 · 调整准星再按右键'
     if (o.success) return o.success + ' · 右键 再发射 · R 卸下'
@@ -582,6 +594,7 @@ export function createOdm({ land, life, platforms, onHint }) {
     }
     if (o.mode === 'reel') return '收束飞跃'
     if (o.mode === 'reelTarget') return '收线拉回'
+    if (o.mode === 'glide') return '余势滑行'
     if (o.mode === 'cling') return '贴墙'
     return o.aim ? '准星·' + o.aim.label : '立体机动·待发'
   }

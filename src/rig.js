@@ -980,7 +980,7 @@ export function animateOdm(rig, p, pose, time) {
     d2 = new Vector3(),
     zAxis = new Vector3(0, 0, 1),
     foot = new Quaternion().setFromAxisAngle(right, PI / 2)
-  if (mode === 'reel') {
+  if (mode === 'reel' || mode === 'glide') {
     rig.swimming = false
     rig.odmFlying = true
     rig.odmPose = 'fly'

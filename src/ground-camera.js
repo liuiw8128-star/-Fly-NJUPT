@@ -29,7 +29,9 @@ export function groundCamera(cam, land, reduced) {
   function follow(p, dt, first, yaw, pitch) {
     const bike = p.kind === 2,
       swim = !!p.swimming,
-      odmFly = !!p.odm?.equipped && p.odm.mode === 'reel'
+      odmFly =
+        !!p.odm?.equipped &&
+        (p.odm.mode === 'reel' || p.odm.mode === 'glide' || (p.airborne && p.odm.mode === 'ready'))
     const jump = p.act === 'jump'
     const showAction = !first && !bike && p.act && !jump
     if (first !== lastFirst) {

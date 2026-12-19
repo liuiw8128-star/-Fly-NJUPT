@@ -490,7 +490,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     const o = p?.odm,
       active = state === 'walk' && !!o?.equipped
     layer.classList.toggle('odm', active)
-    layer.classList.toggle('odmBoosting', active && o.mode === 'reel')
+    layer.classList.toggle('odmBoosting', active && (o.mode === 'reel' || o.mode === 'glide'))
     const status = $('odmStatus'),
       reticle = $('odmReticle')
     if (!status) return
@@ -510,6 +510,8 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
             ? '收束飞跃中…'
             : o.mode === 'reelTarget'
               ? '收线拉回中…'
+              : o.mode === 'glide'
+                ? '余势滑行 · 右键再接一索'
               : o.mode === 'cling'
                 ? '贴墙待发…'
                 : o.mode === 'miss'
@@ -1175,7 +1177,17 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
   }
   function move(dt) {
     const p = person
-    if (p.odm?.equipped) odm.update(p, dt, odmView())
+    if (p.odm?.equipped) {
+      odm.update(p, dt, odmView())
+      // 到墙后不硬停：把收束末端的切向余势交给普通空中物理继续滑行。
+      const fling = p.odm.fling
+      if (fling) {
+        p.odm.fling = null
+        vx = fling.x
+        vz = fling.z
+        if (p.airborne) p.vy = fling.y
+      }
+    }
     const odmBusy =
       !!p.odm?.equipped &&
       (p.odm.mode === 'reel' || p.odm.mode === 'reelTarget' || p.odm.mode === 'cling')
