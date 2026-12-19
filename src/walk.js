@@ -5,7 +5,7 @@ import { actionMenu } from './action-menu.js'
 import { Vector3, MathUtils } from '../vendor/three.js'
 import { activities } from './students.js'
 import { ease, stepLength } from './gait.js'
-import { nearestParkedBike } from './bikes.js'
+import { parkedBikes, nearestParkedBike } from './bikes.js'
 import { createOdm } from './odm.js'
 const durations = { wave: 2.45, cheer: 1.64 }
 const slideSeconds = 0.84
@@ -549,6 +549,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       return
     }
     fight.reset()
+    fight.select(p, yaw)
     p.slide = null
     p.act = ''
     p.fade = p.actTime = 0
@@ -571,6 +572,16 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     }
     return ok
   }
+  // 路线上的骑行者直接点选时没有经过 F 上车，借一个未占用的青桔车位作为 TA 的座驾；
+  // 这样 F 下车时沿用同一套 dismountBike，会把车留在脚边并恢复成步行角色。
+  function attachRiderBike(p) {
+    if (ridingBike || p.kind !== 2) return
+    const bike = parkedBikes.find((b) => !b.taken)
+    if (!bike) return
+    bike.taken = true
+    p.bikePaint = bike.paint
+    ridingBike = bike
+  }
   function select(p) {
     release()
     state = 'walk'
@@ -580,6 +591,7 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     yaw = p.a
     p.avoid = p.rejoin = null
     fight.select(p, yaw)
+    attachRiderBike(p)
     pitch = -0.08
     first = true
     fast = false
@@ -596,10 +608,12 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
     $('walkHint').hidden = false
     touchJump = matchMedia('(pointer:coarse)').matches || innerWidth <= 800
     normalHint = $('walkHint').textContent =
-      matchMedia('(pointer:coarse)').matches || innerWidth <= 800
-        ? '摇杆移动 · 拖动转向'
+      touchJump
+        ? p.kind === 2
+          ? '摇杆骑行 · F 下车'
+          : '摇杆移动 · 拖动转向'
         : p.kind === 2
-          ? 'WASD 骑行 · Shift 加速 · C 切视角'
+          ? 'W 前进 · A/D 转向 · Shift 加速 · 空格 翘头 · F 下车'
           : '空格二段跳 · G 调跳高 · V 跑步 · C 切视角 · L 锁定'
     updateButtons()
   }
