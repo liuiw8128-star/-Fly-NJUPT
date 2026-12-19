@@ -87,9 +87,14 @@ export function groundMode({ cam, land, life, keys, reduced, enter, leave, audio
       p.swimming ||
       p.slide ||
       !fight.canJump ||
-      (p.act && p.act !== 'jump')
+      p.act === 'sit'
     )
       return
+    // 站立表演可以直接切到起跳。坐下、滑铲和交手继续受原有状态限制。
+    if (p.act && p.act !== 'jump') {
+      p.act = ''
+      p.fade = p.turnStep = 0
+    }
     if (!platforms.jump(p, menu.jumpHeight)) return
     menu.close()
     menu.update(p.style, '', false)

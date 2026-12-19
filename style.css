@@ -1022,35 +1022,9 @@ p {
   height: 100%;
   pointer-events: none;
 }
-#world {
-  transition: filter 0.48s;
-}
-#world::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.55s;
-  background:
-    linear-gradient(180deg, #c2daf13b, transparent 30%, transparent 70%, #e1effb14),
-    radial-gradient(ellipse at 50% 48%, transparent 52%, #123a6240 118%);
-}
-#world.snowy {
-  filter: saturate(0.8) brightness(1.018) contrast(1.025);
-}
-#world.snowy::after {
-  opacity: 1;
-}
+/* Keep snowflakes transparent without filtering the composited WebGL canvas. */
 #flurries {
   background: transparent;
-  transition: background-color 0.45s;
-}
-.snowy + #flurries {
-  background-color: #a5c9ed1f;
-  background-image:
-    radial-gradient(100% 70% at 50% 100%, #eff8ff24, transparent 60%),
-    linear-gradient(180deg, #accbee14 0%, transparent 30%);
 }
 #snow[aria-pressed='true'],
 #weatherToggle[aria-pressed='true'] {
